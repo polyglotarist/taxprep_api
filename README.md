@@ -83,6 +83,27 @@ docker compose up -d postgres     # start PostgreSQL 16 on port 5435
 
 Ports 5435 and 8082 are used so TaxPrep can run next to LuxStay (5432/8080), Tabs (5433) and Gulfshore (5434/8081).
 
+## Production profile
+
+`prod` reads every setting from environment variables, writes JSON log lines and turns Swagger off unless `SWAGGER_ENABLED=true`. Dev users are only seeded in `local`.
+
+```bash
+SPRING_PROFILES_ACTIVE=prod DB_HOST=localhost DB_PORT=5435 DB_NAME=taxprep DB_USERNAME=taxprep \
+DB_PASSWORD=<your password> APP_JWT_SECRET=$(openssl rand -base64 32) SWAGGER_ENABLED=true \
+./mvnw spring-boot:run
+```
+
+Health probes for a load balancer: `/actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` (public).
+
+## Logging
+
+Every request gets an `X-Correlation-Id` (reused from the caller or generated), returned in the response and added to every log line.
+
+- `log.info` for business events ("Engagement 42 moved to IN_REVIEW")
+- `log.warn` for rejected business rules ("Duplicate engagement for client 7, 1040, 2025")
+- `log.error` only for failures someone must act on
+- Never log passwords, tokens, SSNs/EINs, bank details or full emails; log ids instead
+
 ## Project structure
 
 ```
@@ -112,7 +133,7 @@ This app follows the step-by-step structure of [LuxStay HMS](https://github.com/
 - [x] Step 5 – Service catalog *(LuxStay: Rooms)*
 - [x] Step 6 – CI with GitHub Actions and 80% coverage gate
 - [x] Step 7 – JWT security and roles
-- [ ] Step 8 – Logging and production profile
+- [x] Step 8 – Logging and production profile
 - [ ] Step 9 – Clients *(LuxStay: Guests)*
 - [ ] Step 10 – Engagements *(LuxStay: Reservations)*
 - [ ] Step 11 – Billing: invoices and payments
