@@ -75,6 +75,14 @@ cd taxprep_api
 ./mvnw compile
 ```
 
+```bash
+cp .env.example .env              # then set POSTGRES_PASSWORD
+docker compose up -d postgres     # start PostgreSQL 16 on port 5435
+./mvnw spring-boot:run            # Flyway creates and seeds the tables; app on :8082
+```
+
+Ports 5435 and 8082 are used so TaxPrep can run next to LuxStay (5432/8080), Tabs (5433) and Gulfshore (5434/8081).
+
 ## Project structure
 
 ```
@@ -99,7 +107,7 @@ This app follows the step-by-step structure of [LuxStay HMS](https://github.com/
 
 - [x] Step 1 – Machine setup
 - [x] Step 2 – Project skeleton, GitHub, PR templates
-- [ ] Step 3 – PostgreSQL with Docker Compose and Flyway
+- [x] Step 3 – PostgreSQL with Docker Compose and Flyway
 - [ ] Step 4 – Foundation code
 - [ ] Step 5 – Service catalog *(LuxStay: Rooms)*
 - [ ] Step 6 – CI with GitHub Actions and 80% coverage gate

@@ -1,3 +1,7 @@
 spring:
   application:
-    name: api
+    name: taxprep-api
+  config:
+    import: optional:file:.env[.properties]
+  profiles:
+    default: local
