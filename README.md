@@ -110,7 +110,7 @@ This app follows the step-by-step structure of [LuxStay HMS](https://github.com/
 - [x] Step 3 – PostgreSQL with Docker Compose and Flyway
 - [x] Step 4 – Foundation code
 - [x] Step 5 – Service catalog *(LuxStay: Rooms)*
-- [ ] Step 6 – CI with GitHub Actions and 80% coverage gate
+- [x] Step 6 – CI with GitHub Actions and 80% coverage gate
 - [ ] Step 7 – JWT security and roles
 - [ ] Step 8 – Logging and production profile
 - [ ] Step 9 – Clients *(LuxStay: Guests)*
