@@ -13,6 +13,7 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
@@ -26,6 +27,7 @@ public class TaxServiceController {
     private final TaxServiceCatalog catalog;
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Add a service to the catalog")
     @ApiResponse(responseCode = "201", description = "Service created")
     @ApiResponse(responseCode = "409", description = "Service code already exists")
@@ -48,6 +50,7 @@ public class TaxServiceController {
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Change a service's fee, estimated hours or active flag")
     public TaxServiceResponse update(@PathVariable Long id,
                                      @Valid @RequestBody UpdateTaxServiceRequest request) {
