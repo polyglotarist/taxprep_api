@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -20,6 +22,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -103,5 +106,36 @@ class TaxServiceControllerTest {
         mockMvc.perform(get("/api/v1/service-categories"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].code").value("IND"));
+    }
+
+    @Test
+    void getAll_withActiveFilter_returnsPage() throws Exception {
+        when(catalog.getAll(eq(true), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(TRUST_RETURN)));
+
+        mockMvc.perform(get("/api/v1/services").param("active", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].code").value("1041"));
+    }
+
+    @Test
+    void getById_whenPresent_returns200() throws Exception {
+        when(catalog.getById(12L)).thenReturn(TRUST_RETURN);
+
+        mockMvc.perform(get("/api/v1/services/12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Trust and Estate Return"));
+    }
+
+    @Test
+    void update_withValidBody_returns200() throws Exception {
+        when(catalog.update(eq(12L), any())).thenReturn(TRUST_RETURN);
+
+        mockMvc.perform(patch("/api/v1/services/12")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                    {"baseFee":850.00,"active":true}
+                    """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.baseFee").value(850.00));
     }
 }
