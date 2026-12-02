@@ -1,0 +1,128 @@
+# TaxPrep
+
+![CI](https://github.com/polyglotarist/taxprep_api/actions/workflows/ci.yml/badge.svg)
+
+Practice management and a secure client portal for a small tax-preparation firm: clients, engagements per tax year, document intake, the preparer → reviewer workflow, invoices and payments, and client messaging, with a REST API and an Angular front end.
+
+> **Status:** early development: project skeleton and dependencies are in place. See the [progress checklist](#progress).
+>
+> TaxPrep is a demo app with made-up sample data. It does **not** e-file with the IRS: "Filed" and "Accepted" are statuses that staff set by hand.
+
+## The problem
+
+Small tax firms run tax season on email, paper and spreadsheets:
+
+- **Document chasing:** preparers spend hours asking clients for W-2s and 1099s and tracking what is still missing.
+- **Unsafe sharing:** Social Security numbers and tax forms travel as email attachments.
+- **No visibility:** nobody can see at a glance which returns are waiting on the client, in preparation, in review or filed.
+- **Deadline risk:** April 15 and the October 15 extension deadline slip through the cracks.
+- **Billing and follow-up:** fees are invoiced by hand, payments are tracked loosely, and clients keep emailing "where is my return?".
+
+TaxPrep gives the firm one place to run the work and gives clients a portal to upload documents, message their preparer, pay and track progress.
+
+## Roles
+
+| Role | What they do |
+| --- | --- |
+| `ADMIN` | Manages staff, the service catalog and firm settings; sees every report |
+| `PREPARER` | Works assigned returns, requests documents, writes notes |
+| `REVIEWER` | Checks finished returns; approves them or sends them back |
+| `FRONT_DESK` | Onboards clients, books appointments, records payments |
+| `CLIENT` | Portal: uploads documents, signs the engagement letter, messages the preparer, pays, tracks status |
+
+## Features
+
+| Module | What it does |
+| --- | --- |
+| Service catalog | Services with a code, name and base fee: 1040, 1120, 1065, Schedule C, state return, extension, amended return, planning, audit support, bookkeeping |
+| Clients | Individual or business clients, contact details; SSN/EIN stored as last 4 digits only and shown masked; search; anonymise on request |
+| Engagements | Client + service + tax year + assigned preparer; no duplicate engagement for the same client, service and year; status flow `DRAFT → LETTER_SENT → SIGNED → AWAITING_DOCS → IN_PREP → IN_REVIEW → READY_TO_FILE → FILED → ACCEPTED / REJECTED` (or `CANCELED`) with a history of every change; due date April 15, or October 15 on extension |
+| Billing | Invoices from the service fee plus extra lines (extra schedules, rush), discounts, payments (card, cash, check), balance due. Payments are recorded, not processed |
+| Documents | Required-documents checklist per engagement based on the service; client uploads; staff mark each item `RECEIVED → ACCEPTED` or `REJECTED` with a reason; percent complete |
+| Staff | Employees, roles, capacity and current workload; assign and reassign engagements |
+| Review | Preparer submits for review; reviewer approves or returns with comments; review queue |
+| Messages and appointments | Client ↔ preparer messages per engagement with read receipts; appointments with no double booking of a preparer |
+| Angular front end | Staff: engagement board by status, client pages, document checklist, invoices, deadline calendar. Client portal: progress tracker, uploads, messages, payments |
+
+## Tech stack
+
+| Area | Technology |
+| --- | --- |
+| Language | Java 21 (Amazon Corretto) |
+| Framework | Spring Boot 4.2 (Web, Data JPA, Validation, Security, Actuator) |
+| Build | Maven (wrapper included) |
+| Database | PostgreSQL 16, Flyway migrations |
+| API docs | Swagger UI via springdoc-openapi 3 |
+| Mapping | MapStruct + Lombok |
+| Security | Spring Security with JWT (OAuth2 Resource Server) |
+| Front end | Angular (planned) |
+| Testing | JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, JaCoCo (≥ 80% coverage) |
+| Containers | Docker, Docker Compose |
+| CI | GitHub Actions |
+
+## Prerequisites
+
+- JDK 21 (Amazon Corretto recommended)
+- Docker Desktop
+- Git
+- IntelliJ IDEA (Community Edition works) and DBeaver for database inspection
+
+## Getting started
+
+```bash
+git clone https://github.com/polyglotarist/taxprep_api.git
+cd taxprep_api
+./mvnw compile
+```
+
+## Project structure
+
+```
+src/main/java/com/taxprep/api/
+├── config/        # Security, OpenAPI, CORS configuration
+├── controller/    # REST controllers (DTOs in, DTOs out)
+├── dto/request/   # Incoming payloads with validation
+├── dto/response/  # Outgoing payloads
+├── entity/        # JPA entities
+├── enums/         # Status and role enums
+├── exception/     # Custom exceptions + global handler
+├── mapper/        # MapStruct entity <-> DTO mappers
+├── repository/    # Spring Data JPA repositories
+├── security/      # JWT and user details
+└── service/       # Service interfaces
+    └── impl/      # Service implementations
+```
+
+## Progress
+
+This app follows the step-by-step structure of [LuxStay HMS](https://github.com/polyglotarist/luxstay-hms/tree/main/docs/documentation), the same way [Gulfshore Resort PMS](https://github.com/polyglotarist/gulfshore-resort-pms) does. Steps 1–8 and 16–20 match LuxStay; the business modules are the tax-practice equivalents. Every commit names its step, so the Git history can be replayed to rebuild the app.
+
+- [x] Step 1 – Machine setup
+- [x] Step 2 – Project skeleton, GitHub, PR templates
+- [ ] Step 3 – PostgreSQL with Docker Compose and Flyway
+- [ ] Step 4 – Foundation code
+- [ ] Step 5 – Service catalog *(LuxStay: Rooms)*
+- [ ] Step 6 – CI with GitHub Actions and 80% coverage gate
+- [ ] Step 7 – JWT security and roles
+- [ ] Step 8 – Logging and production profile
+- [ ] Step 9 – Clients *(LuxStay: Guests)*
+- [ ] Step 10 – Engagements *(LuxStay: Reservations)*
+- [ ] Step 11 – Billing: invoices and payments
+- [ ] Step 12 – Documents and intake *(LuxStay: Front desk)*
+- [ ] Step 13 – Staff and assignment
+- [ ] Step 14 – Review workflow *(LuxStay: Housekeeping)*
+- [ ] Step 15 – Messages and appointments *(LuxStay: Dining)*
+- [ ] Step 25 – Angular front end *(built after Step 15 so the demo is clickable early)*
+- [ ] Step 16 – End-to-end tests
+- [ ] Step 17 – Production Docker image and full local demo with Docker Compose
+- [ ] Steps 18–20 – AWS infrastructure, deploy pipeline, release *(on hold until the end, to avoid AWS charges)*
+
+## Commit convention
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/) and reference the build step, so the history reads as a step-by-step log:
+
+```
+<type>: Step <n>.<item> – <what was done>
+```
+
+Types used: `feat`, `fix`, `build`, `test`, `docs`, `chore`, `ci`, `refactor`.
