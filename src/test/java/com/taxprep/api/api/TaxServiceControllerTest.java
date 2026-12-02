@@ -1,5 +1,6 @@
 package com.taxprep.api.api;
 
+import com.taxprep.api.config.JwtConfig;
 import com.taxprep.api.config.SecurityConfig;
 import com.taxprep.api.controller.ServiceCategoryController;
 import com.taxprep.api.controller.TaxServiceController;
@@ -15,6 +16,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithAnonymousUser;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -32,7 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest({TaxServiceController.class, ServiceCategoryController.class})
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, JwtConfig.class})
+@WithMockUser(roles = "ADMIN")
 class TaxServiceControllerTest {
 
     @Autowired MockMvc mockMvc;
@@ -137,5 +141,32 @@ class TaxServiceControllerTest {
                     """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.baseFee").value(850.00));
+    }
+
+    @Test
+    @WithAnonymousUser
+    void getAll_withoutToken_returns401() throws Exception {
+        mockMvc.perform(get("/api/v1/services"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(roles = "PREPARER")
+    void create_asPreparer_returns403() throws Exception {
+        mockMvc.perform(post("/api/v1/services")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                    {"code":"1041","name":"Trust","baseFee":850,"estimatedHours":6,"categoryId":2}
+                    """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "CLIENT")
+    void getAll_asClient_returns200() throws Exception {
+        when(catalog.getAll(any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(TRUST_RETURN)));
+
+        mockMvc.perform(get("/api/v1/services"))
+                .andExpect(status().isOk());
     }
 }
