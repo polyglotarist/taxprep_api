@@ -27,6 +27,7 @@ import { DocumentsPanel } from './documents-panel';
 import { HistoryPanel } from './history-panel';
 import { InvoicePanel } from './invoice-panel';
 import { ReviewsPanel } from './reviews-panel';
+import { MessagesPanel } from './messages-panel';
 import { StatusDialog, StatusDialogData } from './status-dialog';
 
 interface Detail {
@@ -43,7 +44,7 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
 @Component({
   selector: 'app-engagement-detail',
   imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, MatCardModule, MatButtonModule, MatIconModule, MatTabsModule,
-    MatSelectModule, MatSlideToggleModule, MatProgressBarModule, StatusChip, DocumentsPanel, InvoicePanel, HistoryPanel, ReviewsPanel, MatFormFieldModule, MatInputModule],
+    MatSelectModule, MatSlideToggleModule, MatProgressBarModule, StatusChip, DocumentsPanel, InvoicePanel, HistoryPanel, ReviewsPanel, MessagesPanel, MatFormFieldModule, MatInputModule],
   template: `
     <div class="page">
       @if (!detail() && !error()) { <mat-progress-bar mode="indeterminate" /> }
@@ -124,13 +125,18 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
           </div>
         }
 
-        <mat-tab-group animationDuration="0ms" class="tabs">
+        <mat-tab-group animationDuration="0ms" class="tabs" [(selectedIndex)]="tabIndex">
           <mat-tab [label]="'Documents (' + d.checklist.percentComplete + '%)'">
             <app-documents-panel [checklist]="d.checklist" [open]="open()" (changed)="reload()" />
           </mat-tab>
           <mat-tab label="Invoice">
             <app-invoice-panel [invoice]="d.invoice" [engagementId]="d.engagement.id" [quotedFee]="d.engagement.quotedFee"
                                [open]="d.engagement.status !== 'CANCELED'" (changed)="reload()" />
+          </mat-tab>
+          <mat-tab label="Messages">
+            <ng-template matTabContent>
+              <app-messages-panel [engagementId]="d.engagement.id" />
+            </ng-template>
           </mat-tab>
           <mat-tab [label]="'Reviews (' + d.reviews.length + ')'">
             <app-reviews-panel [rounds]="d.reviews" />
@@ -172,6 +178,9 @@ export class EngagementDetail {
 
   /** Route parameter, bound by withComponentInputBinding. */
   readonly id = input.required<string>();
+  /** ?tab=messages opens the Messages tab (used by the inbox). */
+  readonly tab = input<string>();
+  protected tabIndex = 0;
 
   protected readonly labels = STATUS_LABELS;
   protected readonly detail = signal<Detail | null>(null);
@@ -206,6 +215,9 @@ export class EngagementDetail {
     effect(() => {
       this.id();
       this.reload();
+    });
+    effect(() => {
+      if (this.tab() === 'messages') this.tabIndex = 2;
     });
   }
 

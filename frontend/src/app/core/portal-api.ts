@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { PortalDocument, PortalEngagement, PortalInvoice, PortalProfile } from './models';
+import { Message, PortalDocument, PortalEngagement, PortalInvoice, PortalProfile } from './models';
 
 const BASE = '/api/v1/portal';
 
@@ -42,5 +42,13 @@ export class PortalApi {
 
   invoices(): Observable<PortalInvoice[]> {
     return this.http.get<PortalInvoice[]>(`${BASE}/invoices`);
+  }
+
+  messages(engagementId: number): Observable<Message[]> {
+    return this.http.get<Message[]>(`${BASE}/engagements/${engagementId}/messages`);
+  }
+
+  sendMessage(engagementId: number, body: string): Observable<Message> {
+    return this.http.post<Message>(`${BASE}/engagements/${engagementId}/messages`, { body });
   }
 }

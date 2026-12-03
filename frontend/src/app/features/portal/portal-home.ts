@@ -9,8 +9,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { forkJoin } from 'rxjs';
-import { DOCUMENT_TYPE_LABELS, PortalDocument, PortalEngagement, PortalInvoice, PortalProfile } from '../../core/models';
+import { DOCUMENT_TYPE_LABELS, Message, PortalDocument, PortalEngagement, PortalInvoice, PortalProfile } from '../../core/models';
 import { PortalApi } from '../../core/portal-api';
+import { MessageThread } from '../../shared/message-thread';
 import { Notify } from '../../shared/notify';
 import { actionFor, headline, STAGES, stageIndex } from './portal-logic';
 
@@ -19,7 +20,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 @Component({
   selector: 'app-portal-home',
   imports: [CurrencyPipe, DatePipe, FormsModule, MatCardModule, MatButtonModule, MatIconModule, MatExpansionModule,
-    MatFormFieldModule, MatInputModule, MatProgressBarModule],
+    MatFormFieldModule, MatInputModule, MatProgressBarModule, MessageThread],
   template: `
     <div class="page portal">
       @if (!profile()) { <mat-progress-bar mode="indeterminate" /> }
@@ -97,6 +98,16 @@ const MAX_BYTES = 10 * 1024 * 1024;
               <p class="muted small">PDF, JPEG or PNG, up to 10 MB. A clear phone photo is fine.</p>
             </mat-expansion-panel>
           }
+          <mat-expansion-panel class="docs" (opened)="loadMessages(e)" data-testid="portal-messages">
+            <mat-expansion-panel-header>
+              <mat-panel-title>Messages</mat-panel-title>
+              <mat-panel-description>
+                @if (e.unreadMessages) { <span class="unread">{{ e.unreadMessages }} new</span> } @else { Questions? Write to us here }
+              </mat-panel-description>
+            </mat-expansion-panel-header>
+            <app-message-thread [messages]="messages()[e.id] ?? []" side="client" [sending]="sending()"
+                                emptyHint="Ask us anything about this return." (send)="sendMessage(e, $event)" />
+          </mat-expansion-panel>
         </mat-card>
       } @empty {
         @if (profile()) { <p class="muted">You have no returns with us yet.</p> }
@@ -169,6 +180,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
     .line { display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px; }
     .line.total { font-weight: 600; border-top: 1px solid var(--mat-sys-outline-variant); margin-top: 6px; padding-top: 8px; }
     .paid { color: #2e7d32; font-weight: 600; }
+    .unread { color: var(--mat-sys-on-error); background: var(--mat-sys-error); padding: 0 8px; border-radius: 10px; font-size: 12px; }
     .due { font-weight: 600; }
     .due.overdue { color: var(--mat-sys-error); }
   `,
@@ -183,6 +195,8 @@ export class PortalHome {
   protected readonly engagements = signal<PortalEngagement[]>([]);
   protected readonly invoices = signal<PortalInvoice[]>([]);
   protected readonly documents = signal<Record<number, PortalDocument[]>>({});
+  protected readonly messages = signal<Record<number, Message[]>>({});
+  protected readonly sending = signal(false);
   protected signature: Record<number, string> = {};
   private target: { engagement: PortalEngagement; document: PortalDocument } | null = null;
 
@@ -211,6 +225,24 @@ export class PortalHome {
   protected loadDocuments(e: PortalEngagement, force = false): void {
     if (this.documents()[e.id] && !force) return;
     this.api.documents(e.id).subscribe((docs) => this.documents.update((all) => ({ ...all, [e.id]: docs })));
+  }
+
+  protected loadMessages(e: PortalEngagement): void {
+    this.api.messages(e.id).subscribe((list) => {
+      this.messages.update((all) => ({ ...all, [e.id]: list }));
+      this.engagements.update((list2) => list2.map((x) => (x.id === e.id ? { ...x, unreadMessages: 0 } : x)));
+    });
+  }
+
+  protected sendMessage(e: PortalEngagement, body: string): void {
+    this.sending.set(true);
+    this.api.sendMessage(e.id, body).subscribe({
+      next: (m) => {
+        this.messages.update((all) => ({ ...all, [e.id]: [...(all[e.id] ?? []), m] }));
+        this.sending.set(false);
+      },
+      error: (err) => { this.sending.set(false); this.notify.error(err); },
+    });
   }
 
   protected icon(d: PortalDocument): string {
