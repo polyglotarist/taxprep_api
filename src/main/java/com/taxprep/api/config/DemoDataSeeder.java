@@ -144,6 +144,8 @@ public class DemoDataSeeder implements CommandLineRunner {
             user.setEmail(email);
             user.setPasswordHash(passwordEncoder.encode("Admin123!"));
             user.setRole(Role.PREPARER);
+            user.setFullName("Jordan Lee");
+            user.setCapacity(25);
             return userRepository.save(user);
         }).getId();
     }

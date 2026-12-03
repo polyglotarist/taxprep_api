@@ -29,4 +29,19 @@ public class AppUser extends BaseEntity {
 
     @Column(nullable = false)
     private boolean enabled = true;
+
+    /** Shown instead of the email in the app. Null for client logins. */
+    @Column(length = 100)
+    private String fullName;
+
+    /** Most open returns a preparer should carry; null means no limit. */
+    private Integer capacity;
+
+    /** The name if there is one, otherwise the part of the email before the @. */
+    public String displayName() {
+        if (fullName != null && !fullName.isBlank()) {
+            return fullName;
+        }
+        return email == null ? "User " + getId() : email.substring(0, Math.max(0, email.indexOf('@')));
+    }
 }
