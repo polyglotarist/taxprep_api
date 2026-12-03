@@ -21,6 +21,8 @@ import com.taxprep.api.repository.EngagementRepository;
 import com.taxprep.api.service.DocumentService;
 import com.taxprep.api.service.EngagementService;
 import com.taxprep.api.service.InvoiceService;
+import com.taxprep.api.service.MessageService;
+import com.taxprep.api.dto.response.MessageResponse;
 import com.taxprep.api.service.PortalService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +53,7 @@ public class PortalServiceImpl implements PortalService {
     private final EngagementService engagementService;
     private final DocumentService documentService;
     private final InvoiceService invoiceService;
+    private final MessageService messageService;
     private final ClientMapper clientMapper;
 
     @Override
@@ -117,6 +120,21 @@ public class PortalServiceImpl implements PortalService {
             .toList();
     }
 
+    @Override
+    @Transactional
+    public List<MessageResponse> messages(String loginEmail, Long engagementId) {
+        ownEngagement(me0(loginEmail), engagementId);
+        return messageService.clientThread(engagementId);
+    }
+
+    @Override
+    @Transactional
+    public MessageResponse sendMessage(String loginEmail, Long engagementId, String body) {
+        Client me = me0(loginEmail);
+        ownEngagement(me, engagementId);
+        return messageService.clientSend(engagementId, body, loginEmail, me.displayName());
+    }
+
     /** The signed-in client. A CLIENT login that isn't linked (or was turned off) gets nothing. */
     private Client me0(String loginEmail) {
         return clientRepository.findByPortalUserEmailAndPortalUserEnabledTrue(loginEmail)
@@ -142,7 +160,8 @@ public class PortalServiceImpl implements PortalService {
         return new PortalEngagementResponse(e.getId(), e.getService().getCode(), e.getService().getName(), e.getTaxYear(),
             e.getStatus(), e.getDueDate(), e.isExtensionFiled(), e.getQuotedFee(),
             checklist.requiredCount(), checklist.requiredDone(),
-            (int) checklist.items().stream().filter(d -> d.required() && d.status().acceptsUpload()).count());
+            (int) checklist.items().stream().filter(d -> d.required() && d.status().acceptsUpload()).count(),
+            messageService.unreadForClient(e.getId()));
     }
 
     private static PortalDocumentResponse toPortal(DocumentResponse d) {

@@ -1,5 +1,6 @@
 package com.taxprep.api.service;
 
+import com.taxprep.api.dto.response.MessageResponse;
 import com.taxprep.api.dto.response.portal.PortalDocumentResponse;
 import com.taxprep.api.dto.response.portal.PortalEngagementResponse;
 import com.taxprep.api.dto.response.portal.PortalInvoiceResponse;
@@ -20,4 +21,6 @@ public interface PortalService {
     PortalDocumentResponse upload(String loginEmail, Long documentId, MultipartFile file);
     DocumentService.StoredFile download(String loginEmail, Long documentId);
     List<PortalInvoiceResponse> invoices(String loginEmail);
+    List<MessageResponse> messages(String loginEmail, Long engagementId);
+    MessageResponse sendMessage(String loginEmail, Long engagementId, String body);
 }

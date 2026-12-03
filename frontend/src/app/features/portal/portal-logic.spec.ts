@@ -5,7 +5,7 @@ import { actionFor, headline, stageIndex } from './portal-logic';
 function e(status: EngagementStatus, done = 0, required = 3, neededFromYou = required - done): PortalEngagement {
   return { id: 1, serviceCode: '1040', serviceName: 'Individual Return', taxYear: 2026, status, dueDate: null,
     extensionFiled: false, quotedFee: 275, documentsRequired: required, documentsDone: done,
-    documentsNeededFromYou: neededFromYou };
+    documentsNeededFromYou: neededFromYou, unreadMessages: 0 };
 }
 
 describe('portal logic', () => {

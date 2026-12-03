@@ -1,11 +1,14 @@
 import { Component, computed, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
+import { UnreadMessages } from '../core/unread-messages';
 import { AuthService } from '../core/auth.service';
 import { Role } from '../core/models';
 
@@ -21,6 +24,7 @@ const STAFF: Role[] = ['ADMIN', 'PREPARER', 'REVIEWER', 'FRONT_DESK'];
 const NAV: NavItem[] = [
   { label: 'Engagement board', icon: 'view_kanban', link: '/board', roles: STAFF },
   { label: 'Clients', icon: 'groups', link: '/clients', roles: STAFF },
+  { label: 'Messages', icon: 'forum', link: '/messages', roles: STAFF },
   { label: 'Review queue', icon: 'fact_check', link: '/reviews', roles: ['ADMIN', 'REVIEWER', 'PREPARER'] },
   { label: 'Staff', icon: 'badge', link: '/staff', roles: ['ADMIN', 'FRONT_DESK'] },
   { label: 'My tax returns', icon: 'folder_shared', link: '/portal', roles: ['CLIENT'] },
@@ -58,7 +62,9 @@ const NAV: NavItem[] = [
           @for (item of nav(); track item.link) {
             <a mat-list-item [routerLink]="item.link" routerLinkActive #rla="routerLinkActive" [activated]="rla.isActive">
               <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
-              <span matListItemTitle>{{ item.label }}</span>
+              <span matListItemTitle>{{ item.label }}
+                @if (item.link === '/messages' && unread()) { <span class="nav-badge" data-testid="unread-badge">{{ unread() }}</span> }
+              </span>
             </a>
           }
         </mat-nav-list>
@@ -76,10 +82,21 @@ const NAV: NavItem[] = [
     .container { flex: 1; }
     .sidenav { width: 232px; border-right: 1px solid var(--mat-sys-outline-variant); }
     .role { font-size: 12px; }
+    .nav-badge { margin-left: 8px; padding: 0 7px; border-radius: 10px; font-size: 12px;
+                 background: var(--mat-sys-error); color: var(--mat-sys-on-error); }
   `,
 })
 export class Shell {
   protected readonly auth = inject(AuthService);
+  private readonly unreadMessages = inject(UnreadMessages);
+  /** Unread client messages: refreshed on every page change and whenever a thread is read or answered. */
+  protected readonly unread = this.unreadMessages.count;
+
+  constructor() {
+    this.unreadMessages.refresh();
+    inject(Router).events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed())
+      .subscribe(() => this.unreadMessages.refresh());
+  }
   protected readonly nav = computed(() => NAV.filter((item) => this.auth.hasAnyRole(...item.roles)));
   protected readonly roleLabel = computed(() =>
     (this.auth.user()?.roles ?? []).map((r) => r.replace('_', ' ').toLowerCase()).join(', '),

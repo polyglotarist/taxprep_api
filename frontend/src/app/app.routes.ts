@@ -25,6 +25,12 @@ export const routes: Routes = [
         title: 'Clients · TaxPrep',
       },
       {
+        path: 'messages',
+        canActivate: [roleGuard(...STAFF)],
+        loadComponent: () => import('./features/messages/inbox').then((m) => m.Inbox),
+        title: 'Messages · TaxPrep',
+      },
+      {
         path: 'reviews',
         canActivate: [roleGuard(...STAFF)],
         loadComponent: () => import('./features/reviews/review-queue').then((m) => m.ReviewQueue),

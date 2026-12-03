@@ -127,6 +127,33 @@ class PortalIT {
     }
 
     @Test
+    void messagesStayInTheirThreadAndShowUnreadCounts() throws Exception {
+        mockMvc.perform(post("/api/v1/engagements/" + aliceEngagement + "/messages").with(PREPARER)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"Please send your W-2\"}"))
+            .andExpect(status().isCreated());
+        mockMvc.perform(get("/api/v1/portal/engagements").with(as(aliceLogin)))
+            .andExpect(jsonPath("$[0].unreadMessages").value(1));
+        mockMvc.perform(get("/api/v1/portal/engagements/" + aliceEngagement + "/messages").with(as(aliceLogin)))
+            .andExpect(jsonPath("$[0].body").value("Please send your W-2"))
+            .andExpect(jsonPath("$[0].senderEmail").doesNotExist());
+        mockMvc.perform(get("/api/v1/portal/engagements").with(as(aliceLogin)))
+            .andExpect(jsonPath("$[0].unreadMessages").value(0));
+
+        mockMvc.perform(post("/api/v1/portal/engagements/" + aliceEngagement + "/messages").with(as(aliceLogin))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"Uploading tonight\"}"))
+            .andExpect(status().isCreated());
+        mockMvc.perform(get("/api/v1/messages/inbox").with(PREPARER))
+            .andExpect(jsonPath("$[?(@.engagementId == " + aliceEngagement + ")].unread").value(1));
+
+        // Bob can neither read nor write in Alice's thread
+        mockMvc.perform(get("/api/v1/portal/engagements/" + aliceEngagement + "/messages").with(as(bobLogin)))
+            .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/portal/engagements/" + aliceEngagement + "/messages").with(as(bobLogin))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"hi\"}"))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
     void turnedOffAccessStopsAnExistingSession() throws Exception {
         long alice = ((Number) JsonPath.read(mockMvc.perform(get("/api/v1/engagements/" + aliceEngagement).with(PREPARER))
             .andReturn().getResponse().getContentAsString(), "$.clientId")).longValue();

@@ -11,5 +11,7 @@ public record PortalEngagementResponse(
     LocalDate dueDate, boolean extensionFiled, BigDecimal quotedFee,
     int documentsRequired, int documentsDone,
     /** Required documents the client still has to upload (requested, or rejected and needed again). */
-    int documentsNeededFromYou) {
+    int documentsNeededFromYou,
+    /** Messages from the firm the client hasn't opened yet. */
+    long unreadMessages) {
 }

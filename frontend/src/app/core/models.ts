@@ -210,6 +210,7 @@ export interface PortalEngagement {
   documentsRequired: number;
   documentsDone: number;
   documentsNeededFromYou: number;
+  unreadMessages: number;
 }
 
 export interface PortalDocument {
@@ -261,4 +262,26 @@ export interface ReviewQueueItem {
   round: number;
   submittedBy: string;
   submittedAt: string;
+}
+
+export interface Message {
+  id: number;
+  engagementId: number;
+  fromClient: boolean;
+  senderName: string;
+  /** Not sent to clients for staff messages. */
+  senderEmail: string | null;
+  body: string;
+  sentAt: string;
+  readAt: string | null;
+}
+
+export interface InboxItem {
+  engagementId: number;
+  clientName: string;
+  serviceCode: string;
+  taxYear: number;
+  preparerName: string | null;
+  unread: number;
+  lastMessageAt: string;
 }
