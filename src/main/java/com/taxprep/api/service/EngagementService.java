@@ -15,6 +15,8 @@ public interface EngagementService {
     Page<EngagementResponse> search(EngagementStatus status, Long clientId, Long preparerId, Short taxYear,
                                     Pageable pageable);
     EngagementResponse changeStatus(Long id, EngagementStatus target, String note, String actor);
+    /** Closes a review: IN_REVIEW -> READY_TO_FILE or IN_PREP. Only ReviewService calls this. */
+    EngagementResponse completeReview(Long id, EngagementStatus target, String note, String actor);
     EngagementResponse assignPreparer(Long id, Long preparerId);
     EngagementResponse setExtension(Long id, boolean extensionFiled);
     List<StatusChangeResponse> history(Long id);
