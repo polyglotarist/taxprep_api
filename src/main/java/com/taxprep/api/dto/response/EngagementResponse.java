@@ -17,6 +17,7 @@ public record EngagementResponse(
     Short taxYear,
     Long preparerId,
     String preparerEmail,
+    String preparerName,
     EngagementStatus status,
     Set<EngagementStatus> allowedNextStatuses,
     boolean extensionFiled,
