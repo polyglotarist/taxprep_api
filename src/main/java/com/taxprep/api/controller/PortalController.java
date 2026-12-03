@@ -1,0 +1,88 @@
+package com.taxprep.api.controller;
+
+import com.taxprep.api.dto.request.SignLetterRequest;
+import com.taxprep.api.dto.response.portal.PortalDocumentResponse;
+import com.taxprep.api.dto.response.portal.PortalEngagementResponse;
+import com.taxprep.api.dto.response.portal.PortalInvoiceResponse;
+import com.taxprep.api.dto.response.portal.PortalProfileResponse;
+import com.taxprep.api.service.DocumentService;
+import com.taxprep.api.service.PortalService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+/** The client portal. Only CLIENT logins; everything is scoped to the signed-in client. */
+@RestController
+@RequestMapping("/api/v1/portal")
+@RequiredArgsConstructor
+@Tag(name = "Client portal", description = "A signed-in client's own returns, documents and invoices")
+@PreAuthorize("hasRole('CLIENT')")
+public class PortalController {
+
+    private final PortalService portal;
+
+    @GetMapping("/me")
+    @Operation(summary = "My profile")
+    public PortalProfileResponse me(@Parameter(hidden = true) Authentication auth) {
+        return portal.me(auth.getName());
+    }
+
+    @GetMapping("/engagements")
+    @Operation(summary = "My tax returns and other work, newest year first")
+    public List<PortalEngagementResponse> engagements(@Parameter(hidden = true) Authentication auth) {
+        return portal.engagements(auth.getName());
+    }
+
+    @PostMapping("/engagements/{id}/sign")
+    @Operation(summary = "Sign the engagement letter by typing my full name")
+    public PortalEngagementResponse sign(@PathVariable Long id, @Valid @RequestBody SignLetterRequest request,
+                                         @Parameter(hidden = true) Authentication auth) {
+        return portal.signLetter(auth.getName(), id, request.fullName());
+    }
+
+    @GetMapping("/engagements/{id}/documents")
+    @Operation(summary = "The documents my preparer needs for this return")
+    public List<PortalDocumentResponse> documents(@PathVariable Long id, @Parameter(hidden = true) Authentication auth) {
+        return portal.documents(auth.getName(), id);
+    }
+
+    @PostMapping(path = "/documents/{id}/file", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload a document (PDF, JPEG or PNG, max 10 MB)")
+    public PortalDocumentResponse upload(@PathVariable Long id, @RequestPart("file") MultipartFile file,
+                                         @Parameter(hidden = true) Authentication auth) {
+        return portal.upload(auth.getName(), id, file);
+    }
+
+    @GetMapping("/documents/{id}/file")
+    @Operation(summary = "Download a document I uploaded")
+    public ResponseEntity<Resource> download(@PathVariable Long id, @Parameter(hidden = true) Authentication auth) {
+        DocumentService.StoredFile file = portal.download(auth.getName(), id);
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(file.contentType()))
+            .contentLength(file.sizeBytes())
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename(file.fileName(), StandardCharsets.UTF_8).build().toString())
+            .header("X-Content-Type-Options", "nosniff")
+            .body(file.resource());
+    }
+
+    @GetMapping("/invoices")
+    @Operation(summary = "My issued and paid invoices")
+    public List<PortalInvoiceResponse> invoices(@Parameter(hidden = true) Authentication auth) {
+        return portal.invoices(auth.getName());
+    }
+}

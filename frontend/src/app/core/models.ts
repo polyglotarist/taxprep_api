@@ -51,6 +51,7 @@ export interface Client {
   maskedTaxId: string | null;
   notes: string | null;
   anonymised: boolean;
+  portalEmail: string | null;
 }
 
 /** Human labels for statuses, in workflow order. */
@@ -166,4 +167,59 @@ export interface Invoice {
   notes: string | null;
 }
 
-export type ClientRequest = Omit<Client, 'id' | 'displayName' | 'maskedTaxId' | 'anonymised'> & { taxIdLast4: string | null };
+export type ClientRequest = Omit<Client, 'id' | 'displayName' | 'maskedTaxId' | 'anonymised' | 'portalEmail'> & { taxIdLast4: string | null };
+
+/** Client portal shapes: no internal notes or staff details. */
+export interface PortalProfile {
+  displayName: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+  street: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
+  maskedTaxId: string | null;
+}
+
+export interface PortalEngagement {
+  id: number;
+  serviceCode: string;
+  serviceName: string;
+  taxYear: number;
+  status: EngagementStatus;
+  dueDate: string | null;
+  extensionFiled: boolean;
+  quotedFee: number;
+  documentsRequired: number;
+  documentsDone: number;
+  documentsNeededFromYou: number;
+}
+
+export interface PortalDocument {
+  id: number;
+  documentType: DocumentType;
+  description: string;
+  required: boolean;
+  status: DocumentStatus;
+  rejectionReason: string | null;
+  fileName: string | null;
+  sizeBytes: number | null;
+  uploadedAt: string | null;
+}
+
+export interface PortalInvoice {
+  id: number;
+  invoiceNumber: string;
+  serviceCode: string;
+  taxYear: number;
+  status: InvoiceStatus;
+  issuedOn: string | null;
+  dueOn: string | null;
+  overdue: boolean;
+  lines: { description: string; quantity: number; amount: number }[];
+  total: number;
+  amountPaid: number;
+  balance: number;
+}

@@ -90,7 +90,7 @@ npm install
 npx ng serve            # http://localhost:4200, /api calls are proxied to :8082
 ```
 
-Sign in with `admin@taxprep.test`, `preparer@taxprep.test`, `preparer2@taxprep.test`, `reviewer@taxprep.test` or `front_desk@taxprep.test`, password `Admin123!`. The local profile seeds made-up clients and engagements on first start (`APP_DEMO_DATA=false` to turn it off).
+Sign in with `admin@taxprep.test`, `preparer@taxprep.test`, `preparer2@taxprep.test`, `reviewer@taxprep.test` or `front_desk@taxprep.test`, password `Admin123!`. `client@taxprep.test` (same password) opens the client portal as Maria Lopez. The local profile seeds made-up clients and engagements on first start (`APP_DEMO_DATA=false` to turn it off).
 
 Ports 5435 and 8082 are used so TaxPrep can run next to LuxStay (5432/8080), Tabs (5433) and Gulfshore (5434/8081).
 
@@ -152,7 +152,7 @@ This app follows the step-by-step structure of [LuxStay HMS](https://github.com/
 - [ ] Step 13 – Staff and assignment
 - [ ] Step 14 – Review workflow *(LuxStay: Housekeeping)*
 - [ ] Step 15 – Messages and appointments *(LuxStay: Dining)*
-- [ ] Step 25 – Angular front end *(built after Step 15 so the demo is clickable early)*
+- [x] Step 25 – Angular front end: staff app and client portal *(built after Step 12 so the demo is clickable early)*
 - [ ] Step 16 – End-to-end tests
 - [ ] Step 17 – Production Docker image and full local demo with Docker Compose
 - [ ] Steps 18–20 – AWS infrastructure, deploy pipeline, release *(on hold until the end, to avoid AWS charges)*

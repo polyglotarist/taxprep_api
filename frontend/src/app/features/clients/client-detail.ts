@@ -12,9 +12,11 @@ import { AuthService } from '../../core/auth.service';
 import { ClientApi } from '../../core/client-api';
 import { EngagementApi } from '../../core/engagement-api';
 import { Client, Engagement } from '../../core/models';
+import { Notify } from '../../shared/notify';
 import { StatusChip } from '../../shared/status-chip';
 import { ClientFormDialog } from './client-form-dialog';
 import { NewEngagementDialog } from './new-engagement-dialog';
+import { PortalAccessDialog } from './portal-access-dialog';
 
 const FILING: Record<string, string> = {
   SINGLE: 'Single', MARRIED_FILING_JOINTLY: 'Married filing jointly', MARRIED_FILING_SEPARATELY: 'Married filing separately',
@@ -48,6 +50,26 @@ const FILING: Record<string, string> = {
           @if (c.notes) { <div class="notes"><span class="label">Notes</span>{{ c.notes }}</div> }
         </mat-card>
 
+        <mat-card appearance="outlined" class="portal-card">
+          <mat-icon>folder_shared</mat-icon>
+          <div class="grow">
+            <div class="label">Client portal</div>
+            @if (c.portalEmail) {
+              <span data-testid="portal-status">Active · signs in as <strong>{{ c.portalEmail }}</strong></span>
+            } @else {
+              <span class="muted" data-testid="portal-status">No portal access</span>
+            }
+          </div>
+          @if (canManagePortal() && !c.anonymised) {
+            <button mat-stroked-button (click)="portalAccess(c)" data-testid="portal-access">
+              {{ c.portalEmail ? 'Reset password' : 'Give portal access' }}
+            </button>
+            @if (c.portalEmail) {
+              <button mat-button (click)="revokePortal(c)" data-testid="portal-revoke">Turn off</button>
+            }
+          }
+        </mat-card>
+
         <h2>Engagements</h2>
         <table mat-table [dataSource]="engagements()">
           <ng-container matColumnDef="year"><th mat-header-cell *matHeaderCellDef>Year</th><td mat-cell *matCellDef="let e">{{ e.taxYear }}</td></ng-container>
@@ -71,6 +93,9 @@ const FILING: Record<string, string> = {
     .facts { display: flex; flex-direction: row; flex-wrap: wrap; gap: 28px; padding: 16px 20px; margin-bottom: 16px; }
     .label { display: block; font: var(--mat-sys-label-small); color: var(--mat-sys-on-surface-variant); text-transform: uppercase; }
     .notes { flex-basis: 100%; }
+    .portal-card { display: flex; flex-direction: row; align-items: center; gap: 16px; padding: 12px 20px; margin-bottom: 16px; }
+    .portal-card mat-icon { color: var(--mat-sys-primary); }
+    .grow { flex: 1; }
     h2 { font: var(--mat-sys-title-medium); }
     .link { cursor: pointer; }
     .link:hover { background: var(--mat-sys-surface-container); }
@@ -92,6 +117,8 @@ export class ClientDetail {
   protected readonly engagements = signal<Engagement[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly canEdit = computed(() => this.auth.hasAnyRole('ADMIN', 'FRONT_DESK', 'PREPARER'));
+  protected readonly canManagePortal = computed(() => this.auth.hasAnyRole('ADMIN', 'FRONT_DESK'));
+  private readonly notify = inject(Notify);
 
   constructor() {
     effect(() => {
@@ -122,6 +149,22 @@ export class ClientDetail {
   protected newEngagement(c: Client): void {
     this.dialog.open(NewEngagementDialog, { data: c }).afterClosed()
       .subscribe((created?: Engagement) => created && this.router.navigate(['/engagements', created.id]));
+  }
+
+  protected portalAccess(c: Client): void {
+    this.dialog.open(PortalAccessDialog, { data: c }).afterClosed().subscribe((updated?: Client) => {
+      if (updated) {
+        this.client.set(updated);
+        this.notify.ok('Portal access saved');
+      }
+    });
+  }
+
+  protected revokePortal(c: Client): void {
+    this.clients.revokePortalAccess(c.id).subscribe({
+      next: (updated) => { this.client.set(updated); this.notify.ok('Portal access turned off'); },
+      error: (e) => this.notify.error(e),
+    });
   }
 
   protected open(e: Engagement): void {

@@ -21,6 +21,7 @@ const STAFF: Role[] = ['ADMIN', 'PREPARER', 'REVIEWER', 'FRONT_DESK'];
 const NAV: NavItem[] = [
   { label: 'Engagement board', icon: 'view_kanban', link: '/board', roles: STAFF },
   { label: 'Clients', icon: 'groups', link: '/clients', roles: STAFF },
+  { label: 'My tax returns', icon: 'folder_shared', link: '/portal', roles: ['CLIENT'] },
 ];
 
 @Component({

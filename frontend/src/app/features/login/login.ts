@@ -38,7 +38,8 @@ import { problemMessage } from '../../core/problem';
             <button mat-flat-button type="submit" [disabled]="form.invalid || busy()" data-testid="sign-in">Sign in</button>
           </form>
           <p class="hint muted">Demo: <code>admin&#64;taxprep.test</code>, <code>preparer&#64;</code>, <code>reviewer&#64;</code>,
-            <code>front_desk&#64;</code> · password <code>Admin123!</code></p>
+            <code>front_desk&#64;</code> · password <code>Admin123!</code><br />
+            Client portal: <code>client&#64;taxprep.test</code> (Maria Lopez)</p>
         </mat-card-content>
       </mat-card>
     </div>

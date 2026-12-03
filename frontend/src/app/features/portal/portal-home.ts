@@ -1,0 +1,246 @@
+import { CurrencyPipe, DatePipe } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatExpansionModule } from '@angular/material/expansion';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { forkJoin } from 'rxjs';
+import { DOCUMENT_TYPE_LABELS, PortalDocument, PortalEngagement, PortalInvoice, PortalProfile } from '../../core/models';
+import { PortalApi } from '../../core/portal-api';
+import { Notify } from '../../shared/notify';
+import { actionFor, headline, STAGES, stageIndex } from './portal-logic';
+
+const MAX_BYTES = 10 * 1024 * 1024;
+
+@Component({
+  selector: 'app-portal-home',
+  imports: [CurrencyPipe, DatePipe, FormsModule, MatCardModule, MatButtonModule, MatIconModule, MatExpansionModule,
+    MatFormFieldModule, MatInputModule, MatProgressBarModule],
+  template: `
+    <div class="page portal">
+      @if (!profile()) { <mat-progress-bar mode="indeterminate" /> }
+      @if (profile(); as me) {
+        <h1 class="hello">Hello, {{ me.firstName }}</h1>
+        <p class="muted">Here is where each of your returns stands and anything we need from you.</p>
+      }
+
+      <input #picker type="file" accept="application/pdf,image/jpeg,image/png" hidden (change)="upload($event)" />
+
+      @for (e of engagements(); track e.id) {
+        <mat-card appearance="outlined" class="engagement" data-testid="portal-engagement">
+          <div class="top">
+            <div>
+              <div class="name">{{ e.taxYear }} · {{ e.serviceName }}</div>
+              <div class="muted small">
+                @if (e.dueDate) { Due {{ e.dueDate | date: 'MMMM d, y' }}@if (e.extensionFiled) { (extended)} · }
+                Fee {{ e.quotedFee | currency }}
+              </div>
+            </div>
+          </div>
+
+          <ol class="stepper" [attr.aria-label]="'Progress: ' + stages[stage(e)]">
+            @for (s of stages; track s; let i = $index) {
+              <li [class.done]="i < stage(e) || e.status === 'ACCEPTED'" [class.current]="i === stage(e) && e.status !== 'ACCEPTED'">
+                <span class="dot">@if (i < stage(e) || e.status === 'ACCEPTED') { <mat-icon>check</mat-icon> } @else { {{ i + 1 }} }</span>
+                <span class="label">{{ s }}</span>
+              </li>
+            }
+          </ol>
+
+          <p class="headline" [class.attention]="action(e)" data-testid="headline">{{ headline(e) }}</p>
+
+          @if (action(e) === 'sign') {
+            <div class="sign">
+              <p class="small">By typing your full name you agree to the engagement letter for this service.</p>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Your full name</mat-label>
+                <input matInput [(ngModel)]="signature[e.id]" [placeholder]="(profile()?.firstName ?? '') + ' ' + (profile()?.lastName ?? '')"
+                       data-testid="signature" />
+              </mat-form-field>
+              <button mat-flat-button [disabled]="!signature[e.id]?.trim()" (click)="sign(e)" data-testid="sign">Sign</button>
+            </div>
+          }
+
+          @if (e.documentsRequired > 0 || e.status === 'SIGNED' || e.status === 'AWAITING_DOCS') {
+            <mat-expansion-panel [expanded]="action(e) === 'upload'" (opened)="loadDocuments(e)" class="docs">
+              <mat-expansion-panel-header>
+                <mat-panel-title>Documents</mat-panel-title>
+                <mat-panel-description>{{ e.documentsDone }} of {{ e.documentsRequired }} required done</mat-panel-description>
+              </mat-expansion-panel-header>
+              @for (d of documents()[e.id] ?? []; track d.id) {
+                <div class="doc" [class]="'s-' + d.status" data-testid="portal-document">
+                  <mat-icon class="state">{{ icon(d) }}</mat-icon>
+                  <div class="body">
+                    <div class="title">{{ typeLabels[d.documentType] }} @if (!d.required) { <span class="optional">if you have it</span> }</div>
+                    <div class="muted small">{{ d.description }}</div>
+                    @if (d.status === 'REJECTED') { <div class="reason">Please upload again: {{ d.rejectionReason }}</div> }
+                    @if (d.fileName && d.status !== 'REJECTED') {
+                      <button mat-button class="file" (click)="api.download(d)"><mat-icon>attach_file</mat-icon>{{ d.fileName }}</button>
+                    }
+                  </div>
+                  <div class="right">
+                    @switch (d.status) {
+                      @case ('ACCEPTED') { <span class="ok">Received, thank you</span> }
+                      @case ('WAIVED') { <span class="muted">Not needed</span> }
+                      @case ('RECEIVED') { <span class="muted">Waiting for review</span> }
+                      @default {
+                        <button mat-stroked-button (click)="pick(e, d, picker)" data-testid="portal-upload"><mat-icon>upload</mat-icon>Upload</button>
+                      }
+                    }
+                  </div>
+                </div>
+              }
+              <p class="muted small">PDF, JPEG or PNG, up to 10 MB. A clear phone photo is fine.</p>
+            </mat-expansion-panel>
+          }
+        </mat-card>
+      } @empty {
+        @if (profile()) { <p class="muted">You have no returns with us yet.</p> }
+      }
+
+      @if (invoices().length) {
+        <h2>Invoices</h2>
+        @for (i of invoices(); track i.id) {
+          <mat-card appearance="outlined" class="invoice" data-testid="portal-invoice">
+            <div class="top">
+              <div>
+                <div class="name">{{ i.invoiceNumber }} · {{ i.taxYear }} {{ i.serviceCode }}</div>
+                <div class="muted small">Issued {{ i.issuedOn | date }} · due {{ i.dueOn | date }}</div>
+              </div>
+              <span class="spacer"></span>
+              @if (i.status === 'PAID') { <span class="paid">Paid</span> }
+              @else { <span class="due" [class.overdue]="i.overdue">{{ i.balance | currency }} due</span> }
+            </div>
+            @for (l of i.lines; track $index) {
+              <div class="line"><span>{{ l.description }}</span><span>{{ l.amount | currency }}</span></div>
+            }
+            <div class="line total"><span>Total</span><span>{{ i.total | currency }}</span></div>
+            @if (i.amountPaid > 0) { <div class="line muted"><span>Paid so far</span><span>{{ i.amountPaid | currency }}</span></div> }
+          </mat-card>
+        }
+        <p class="muted small">Pay at the office by card, cash or check, or call us. Online payment is not available.</p>
+      }
+    </div>
+  `,
+  styles: `
+    .portal { max-width: 880px; }
+    .hello { font: var(--mat-sys-headline-medium); margin: 8px 0 4px; }
+    h2 { font: var(--mat-sys-title-large); margin-top: 32px; }
+    .engagement, .invoice { padding: 20px 24px; margin-top: 16px; }
+    .top { display: flex; align-items: center; gap: 12px; }
+    .name { font: var(--mat-sys-title-medium); }
+    .small { font-size: 13px; }
+    .stepper { display: flex; list-style: none; padding: 0; margin: 20px 0 8px; }
+    .stepper li { flex: 1; display: flex; flex-direction: column; align-items: center; position: relative; font-size: 12px;
+                  color: var(--mat-sys-on-surface-variant); }
+    .stepper li:not(:first-child)::before { content: ''; position: absolute; top: 14px; right: 50%; width: 100%; height: 2px;
+                  background: var(--mat-sys-outline-variant); z-index: 0; }
+    .stepper li.done:not(:first-child)::before, .stepper li.current:not(:first-child)::before { background: var(--mat-sys-primary); }
+    .dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; z-index: 1; font-weight: 600;
+           background: var(--mat-sys-surface-container-highest); }
+    .dot mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .done .dot { background: var(--mat-sys-primary); color: var(--mat-sys-on-primary); }
+    .current .dot { background: var(--mat-sys-primary-container); color: var(--mat-sys-on-primary-container); outline: 2px solid var(--mat-sys-primary); }
+    .current .label { color: var(--mat-sys-on-surface); font-weight: 600; }
+    .label { margin-top: 6px; }
+    .headline { font: var(--mat-sys-body-large); margin: 16px 0 8px; }
+    .headline.attention { color: var(--mat-sys-primary); font-weight: 500; }
+    .sign { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px;
+            background: var(--mat-sys-primary-container); }
+    .sign p { flex-basis: 100%; margin: 0; }
+    .sign mat-form-field { flex: 1; min-width: 220px; }
+    .docs { margin-top: 12px; box-shadow: none; border: 1px solid var(--mat-sys-outline-variant); }
+    .doc { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--mat-sys-outline-variant); }
+    .body { flex: 1; }
+    .title { font-weight: 500; }
+    .optional { font-size: 11px; font-weight: 400; margin-left: 6px; padding: 0 6px; border-radius: 8px; background: var(--mat-sys-surface-container-high); }
+    .reason { color: var(--mat-sys-error); font-size: 13px; }
+    .file { margin-left: -12px; }
+    .right { width: 170px; text-align: right; font-size: 13px; }
+    .ok { color: #2e7d32; }
+    .state { color: var(--mat-sys-outline); }
+    .s-ACCEPTED .state, .s-WAIVED .state { color: #2e7d32; }
+    .s-RECEIVED .state { color: var(--mat-sys-primary); }
+    .s-REJECTED .state { color: var(--mat-sys-error); }
+    .line { display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px; }
+    .line.total { font-weight: 600; border-top: 1px solid var(--mat-sys-outline-variant); margin-top: 6px; padding-top: 8px; }
+    .paid { color: #2e7d32; font-weight: 600; }
+    .due { font-weight: 600; }
+    .due.overdue { color: var(--mat-sys-error); }
+  `,
+})
+export class PortalHome {
+  protected readonly api = inject(PortalApi);
+  private readonly notify = inject(Notify);
+
+  protected readonly stages = STAGES;
+  protected readonly typeLabels = DOCUMENT_TYPE_LABELS;
+  protected readonly profile = signal<PortalProfile | null>(null);
+  protected readonly engagements = signal<PortalEngagement[]>([]);
+  protected readonly invoices = signal<PortalInvoice[]>([]);
+  protected readonly documents = signal<Record<number, PortalDocument[]>>({});
+  protected signature: Record<number, string> = {};
+  private target: { engagement: PortalEngagement; document: PortalDocument } | null = null;
+
+  protected readonly stage = (e: PortalEngagement) => stageIndex(e.status);
+  protected readonly action = actionFor;
+  protected readonly headline = headline;
+
+  constructor() {
+    this.load();
+  }
+
+  private load(): void {
+    forkJoin({ me: this.api.me(), engagements: this.api.engagements(), invoices: this.api.invoices() }).subscribe({
+      next: ({ me, engagements, invoices }) => {
+        this.profile.set(me);
+        this.engagements.set(engagements);
+        this.invoices.set(invoices);
+        for (const e of engagements) {
+          if (this.documents()[e.id] || actionFor(e) === 'upload') this.loadDocuments(e, true);
+        }
+      },
+      error: (e) => this.notify.error(e),
+    });
+  }
+
+  protected loadDocuments(e: PortalEngagement, force = false): void {
+    if (this.documents()[e.id] && !force) return;
+    this.api.documents(e.id).subscribe((docs) => this.documents.update((all) => ({ ...all, [e.id]: docs })));
+  }
+
+  protected icon(d: PortalDocument): string {
+    return { REQUESTED: 'radio_button_unchecked', RECEIVED: 'pending', ACCEPTED: 'check_circle', REJECTED: 'error', WAIVED: 'do_not_disturb_on' }[d.status];
+  }
+
+  protected sign(e: PortalEngagement): void {
+    this.api.sign(e.id, this.signature[e.id]).subscribe({
+      next: () => { this.notify.ok('Thank you, your engagement letter is signed'); this.load(); },
+      error: (err) => this.notify.error(err),
+    });
+  }
+
+  protected pick(engagement: PortalEngagement, document: PortalDocument, picker: HTMLInputElement): void {
+    this.target = { engagement, document };
+    picker.value = '';
+    picker.click();
+  }
+
+  protected upload(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    const target = this.target;
+    if (!file || !target) return;
+    if (file.size > MAX_BYTES) {
+      this.notify.error({ error: { detail: 'Files can be at most 10 MB' } });
+      return;
+    }
+    this.api.upload(target.document.id, file).subscribe({
+      next: () => { this.notify.ok('Uploaded, thank you'); this.load(); },
+      error: (err) => this.notify.error(err),
+    });
+  }
+}

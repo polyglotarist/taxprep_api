@@ -1,9 +1,11 @@
 package com.taxprep.api.controller;
 
 import com.taxprep.api.dto.request.ClientRequest;
+import com.taxprep.api.dto.request.PortalAccessRequest;
 import com.taxprep.api.dto.response.ClientResponse;
 import com.taxprep.api.enums.ClientType;
 import com.taxprep.api.service.ClientService;
+import com.taxprep.api.service.PortalAccessService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -25,6 +27,7 @@ import java.net.URI;
 public class ClientController {
 
     private final ClientService clientService;
+    private final PortalAccessService portalAccess;
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN','FRONT_DESK','PREPARER')")
@@ -61,5 +64,19 @@ public class ClientController {
     public ResponseEntity<Void> anonymise(@PathVariable Long id) {
         clientService.anonymise(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/portal-access")
+    @PreAuthorize("hasAnyRole('ADMIN','FRONT_DESK')")
+    @Operation(summary = "Give the client a portal login (or reset it): login email and first password")
+    public ClientResponse grantPortalAccess(@PathVariable Long id, @Valid @RequestBody PortalAccessRequest request) {
+        return portalAccess.grant(id, request);
+    }
+
+    @DeleteMapping("/{id}/portal-access")
+    @PreAuthorize("hasAnyRole('ADMIN','FRONT_DESK')")
+    @Operation(summary = "Turn off the client's portal login")
+    public ClientResponse revokePortalAccess(@PathVariable Long id) {
+        return portalAccess.revoke(id);
     }
 }
