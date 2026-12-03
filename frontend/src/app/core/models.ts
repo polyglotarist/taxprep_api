@@ -238,3 +238,27 @@ export interface PortalInvoice {
   amountPaid: number;
   balance: number;
 }
+
+export interface ReviewRound {
+  id: number;
+  engagementId: number;
+  round: number;
+  submittedBy: string;
+  submittedAt: string;
+  decision: 'APPROVED' | 'RETURNED' | null;
+  reviewedBy: string | null;
+  comments: string | null;
+  decidedAt: string | null;
+}
+
+export interface ReviewQueueItem {
+  engagementId: number;
+  clientName: string;
+  serviceCode: string;
+  taxYear: number;
+  dueDate: string | null;
+  preparerName: string | null;
+  round: number;
+  submittedBy: string;
+  submittedAt: string;
+}
