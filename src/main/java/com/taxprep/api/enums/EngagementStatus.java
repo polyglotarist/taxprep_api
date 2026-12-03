@@ -36,6 +36,11 @@ public enum EngagementStatus {
 
     /** Once the return is with the IRS (or the job is over) the due date no longer matters. */
     public boolean isClosedForFiling() {
-        return this == FILED || this == ACCEPTED || this == CANCELED;
+        return closed().contains(this);
+    }
+
+    /** Statuses that no longer count as open work for a preparer. */
+    public static Set<EngagementStatus> closed() {
+        return EnumSet.of(FILED, ACCEPTED, CANCELED);
     }
 }

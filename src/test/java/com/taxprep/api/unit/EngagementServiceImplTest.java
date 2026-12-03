@@ -23,6 +23,7 @@ import com.taxprep.api.repository.TaxServiceRepository;
 import com.taxprep.api.service.DocumentService;
 import com.taxprep.api.service.DueDateCalculator;
 import com.taxprep.api.service.impl.EngagementServiceImpl;
+import com.taxprep.api.service.impl.StaffServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -74,7 +75,8 @@ class EngagementServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new EngagementServiceImpl(engagementRepository, historyRepository, clientRepository,
-            serviceRepository, userRepository, documentRepository, documentService, new DueDateCalculator(), Mappers.getMapper(EngagementMapper.class),
+            serviceRepository, userRepository, documentRepository, documentService, new DueDateCalculator(),
+            new StaffServiceImpl(userRepository, engagementRepository, null, Clock.fixed(NOW, ZoneOffset.UTC)), Mappers.getMapper(EngagementMapper.class),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
         maria = new Client();

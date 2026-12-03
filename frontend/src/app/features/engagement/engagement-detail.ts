@@ -1,6 +1,5 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -14,6 +13,7 @@ import { RouterLink } from '@angular/router';
 import { forkJoin, map } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { CatalogApi } from '../../core/catalog-api';
+import { Staff, staffLabel } from '../../core/models';
 import { DocumentApi } from '../../core/document-api';
 import { EngagementApi } from '../../core/engagement-api';
 import { InvoiceApi } from '../../core/invoice-api';
@@ -66,10 +66,10 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
             @if (canAssign() && open()) {
               <mat-select class="preparer" [ngModel]="d.engagement.preparerId" (ngModelChange)="assign($event)"
                           placeholder="Assign…" data-testid="preparer">
-                @for (p of preparers(); track p.id) { <mat-option [value]="p.id">{{ p.email }}</mat-option> }
+                @for (p of preparers(); track p.id) { <mat-option [value]="p.id">{{ label(p) }}</mat-option> }
               </mat-select>
             } @else {
-              {{ d.engagement.preparerEmail ?? 'Unassigned' }}
+              {{ d.engagement.preparerName ?? 'Unassigned' }}
             }
           </div>
           @if (d.engagement.dueDate && canExtend() && open()) {
@@ -132,7 +132,10 @@ export class EngagementDetail {
   protected readonly labels = STATUS_LABELS;
   protected readonly detail = signal<Detail | null>(null);
   protected readonly error = signal<string | null>(null);
-  protected readonly preparers = toSignal(inject(CatalogApi).preparers$, { initialValue: [] });
+  private readonly catalog = inject(CatalogApi);
+  /** Reloaded with the page, so the workload numbers stay current after an assignment. */
+  protected readonly preparers = signal<Staff[]>([]);
+  protected readonly label = staffLabel;
 
   protected readonly open = computed(() => {
     const status = this.detail()?.engagement.status;
@@ -161,6 +164,9 @@ export class EngagementDetail {
       next: (d) => { this.detail.set(d); this.error.set(null); },
       error: (e) => this.error.set(e.status === 404 ? 'This engagement does not exist.' : 'Could not load the engagement.'),
     });
+    if (this.canAssign()) {
+      this.catalog.preparers().subscribe((list) => this.preparers.set(list));
+    }
   }
 
   protected isBackward(s: EngagementStatus): boolean {

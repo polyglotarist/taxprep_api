@@ -9,6 +9,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface EngagementRepository extends JpaRepository<Engagement, Long> {
@@ -37,4 +40,17 @@ public interface EngagementRepository extends JpaRepository<Engagement, Long> {
     Page<Engagement> search(@Param("status") EngagementStatus status, @Param("clientId") Long clientId,
                             @Param("preparerId") Long preparerId, @Param("taxYear") Short taxYear,
                             Pageable pageable);
+
+    /** Per preparer: open engagements and how many of them are past due. Rows: [preparerId, open, overdue]. */
+    @Query("""
+        select e.preparer.id, count(e), sum(case when e.dueDate < :today then 1 else 0 end)
+        from Engagement e
+        where e.preparer is not null and e.status not in :closed
+        group by e.preparer.id
+        """)
+    List<Object[]> workload(@Param("closed") Collection<EngagementStatus> closed, @Param("today") LocalDate today);
+
+    long countByPreparerIdAndStatusNotIn(Long preparerId, Collection<EngagementStatus> closed);
+
+    List<Engagement> findByPreparerIdAndStatusNotIn(Long preparerId, Collection<EngagementStatus> closed);
 }
