@@ -1,0 +1,4 @@
+# Tests run with the default "local" profile. A profile file in config/ wins over the one in
+# src/main/resources, so this overrides application-local.yaml for tests only.
+app:
+  demo-data: false   # tests create their own data

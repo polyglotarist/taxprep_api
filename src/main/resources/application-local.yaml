@@ -14,5 +14,6 @@ spring:
     enabled: true
 
 app:
+  demo-data: ${APP_DEMO_DATA:true}   # made-up clients and engagements on first start
   jwt:
     secret: ${APP_JWT_SECRET:dGVzdC1zZWNyZXQtZm9yLWxvY2FsLWFuZC1jaS0zMmI=}
