@@ -22,8 +22,8 @@ class TaxServiceRepositoryIT {
     @Autowired TaxServiceRepository serviceRepository;
 
     @Test
-    void flywaySeed_creates11Services() {
-        assertThat(serviceRepository.count()).isEqualTo(11);
+    void flywaySeed_creates12Services() {
+        assertThat(serviceRepository.count()).isEqualTo(12);
     }
 
     @Test
@@ -31,7 +31,7 @@ class TaxServiceRepositoryIT {
         Page<TaxService> page = serviceRepository.findByActive(true, PageRequest.of(0, 50));
 
         assertThat(page.getContent())
-                .hasSize(11)
+                .hasSize(12)
                 .allMatch(TaxService::isActive)
                 .allMatch(s -> s.getCategory().getCode() != null);
     }
