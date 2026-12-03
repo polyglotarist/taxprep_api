@@ -23,6 +23,9 @@ import com.taxprep.api.service.EngagementService;
 import com.taxprep.api.service.InvoiceService;
 import com.taxprep.api.service.ReviewService;
 import com.taxprep.api.service.MessageService;
+import com.taxprep.api.service.AppointmentService;
+import com.taxprep.api.service.FirmHours;
+import com.taxprep.api.dto.request.BookAppointmentRequest;
 import com.taxprep.api.repository.EngagementRepository;
 import com.taxprep.api.storage.FileStorage;
 import lombok.RequiredArgsConstructor;
@@ -69,6 +72,8 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final InvoiceService invoiceService;
     private final ReviewService reviewService;
     private final MessageService messageService;
+    private final AppointmentService appointmentService;
+    private final FirmHours firmHours;
     private final EngagementRepository engagementRepository;
     private final FileStorage storage;
     private final PasswordEncoder passwordEncoder;
@@ -132,6 +137,14 @@ public class DemoDataSeeder implements CommandLineRunner {
             .getContent().getFirst().getId();
         messageService.clientSend(patelReturn, "Our books for December won't be closed until mid-February. "
             + "Should we file an extension?", "office@pateldental.example", "Patel Dental PLLC");
+
+        // Appointments: Maria with Sam on the next business morning, Patel Dental with Jordan two business days later
+        java.time.LocalDate day = nextBusinessDay(java.time.LocalDate.now(clock.withZone(firmHours.zone())));
+        appointmentService.book(new BookAppointmentRequest(maria, sam, mariaReturn,
+            day.atTime(10, 0).atZone(firmHours.zone()).toInstant(), 30, "Go over the documents still needed"), SEED);
+        appointmentService.book(new BookAppointmentRequest(patel, jordan, patelReturn,
+            nextBusinessDay(nextBusinessDay(day)).atTime(14, 0).atZone(firmHours.zone()).toInstant(), 60,
+            "Year-end close and extension"), SEED);
 
         // Maria Lopez can sign in to the portal as client@taxprep.test (created by DevDataSeeder)
         userRepository.findByEmail("client@taxprep.test")
@@ -235,5 +248,13 @@ public class DemoDataSeeder implements CommandLineRunner {
             d.setReviewedBy(SEED);
             d.setReviewedAt(clock.instant());
         }
+    }
+
+    private java.time.LocalDate nextBusinessDay(java.time.LocalDate day) {
+        java.time.LocalDate next = day.plusDays(1);
+        while (!firmHours.isOpenOn(next.getDayOfWeek())) {
+            next = next.plusDays(1);
+        }
+        return next;
     }
 }

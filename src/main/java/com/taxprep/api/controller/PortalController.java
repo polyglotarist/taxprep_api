@@ -1,6 +1,8 @@
 package com.taxprep.api.controller;
 
 import com.taxprep.api.dto.request.MessageRequest;
+import com.taxprep.api.dto.request.PortalBookingRequest;
+import com.taxprep.api.dto.response.portal.PortalAppointmentResponse;
 import com.taxprep.api.dto.request.SignLetterRequest;
 import com.taxprep.api.dto.response.MessageResponse;
 import com.taxprep.api.dto.response.portal.PortalDocumentResponse;
@@ -26,7 +28,10 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import org.springframework.format.annotation.DateTimeFormat;
 
 /** The client portal. Only CLIENT logins; everything is scoped to the signed-in client. */
 @RestController
@@ -101,5 +106,34 @@ public class PortalController {
     public MessageResponse sendMessage(@PathVariable Long id, @Valid @RequestBody MessageRequest request,
                                        @Parameter(hidden = true) Authentication auth) {
         return portal.sendMessage(auth.getName(), id, request.body());
+    }
+
+    @GetMapping("/appointments")
+    @Operation(summary = "My upcoming appointments")
+    public List<PortalAppointmentResponse> appointments(@Parameter(hidden = true) Authentication auth) {
+        return portal.appointments(auth.getName());
+    }
+
+    @GetMapping("/engagements/{id}/slots")
+    @Operation(summary = "Free times with the preparer of this return on a day")
+    public List<Instant> slots(@PathVariable Long id,
+                               @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                               @RequestParam(defaultValue = "30") int minutes,
+                               @Parameter(hidden = true) Authentication auth) {
+        return portal.slots(auth.getName(), id, date, minutes);
+    }
+
+    @PostMapping("/engagements/{id}/appointments")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Book 30 or 60 minutes with the preparer of this return")
+    public PortalAppointmentResponse book(@PathVariable Long id, @Valid @RequestBody PortalBookingRequest request,
+                                          @Parameter(hidden = true) Authentication auth) {
+        return portal.book(auth.getName(), id, request.startsAt(), request.minutes(), request.topic());
+    }
+
+    @PostMapping("/appointments/{id}/cancel")
+    @Operation(summary = "Cancel one of my appointments")
+    public PortalAppointmentResponse cancelAppointment(@PathVariable Long id, @Parameter(hidden = true) Authentication auth) {
+        return portal.cancelAppointment(auth.getName(), id);
     }
 }

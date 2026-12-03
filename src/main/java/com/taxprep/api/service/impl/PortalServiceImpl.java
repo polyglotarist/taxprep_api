@@ -22,6 +22,10 @@ import com.taxprep.api.service.DocumentService;
 import com.taxprep.api.service.EngagementService;
 import com.taxprep.api.service.InvoiceService;
 import com.taxprep.api.service.MessageService;
+import com.taxprep.api.service.AppointmentService;
+import com.taxprep.api.repository.AppointmentRepository;
+import com.taxprep.api.entity.Appointment;
+import com.taxprep.api.dto.response.portal.PortalAppointmentResponse;
 import com.taxprep.api.dto.response.MessageResponse;
 import com.taxprep.api.service.PortalService;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +58,8 @@ public class PortalServiceImpl implements PortalService {
     private final DocumentService documentService;
     private final InvoiceService invoiceService;
     private final MessageService messageService;
+    private final AppointmentService appointmentService;
+    private final AppointmentRepository appointmentRepository;
     private final ClientMapper clientMapper;
 
     @Override
@@ -133,6 +139,47 @@ public class PortalServiceImpl implements PortalService {
         Client me = me0(loginEmail);
         ownEngagement(me, engagementId);
         return messageService.clientSend(engagementId, body, loginEmail, me.displayName());
+    }
+
+    @Override
+    public List<PortalAppointmentResponse> appointments(String loginEmail) {
+        return appointmentService.upcomingForClient(me0(loginEmail).getId()).stream()
+            .map(PortalServiceImpl::toPortal).toList();
+    }
+
+    @Override
+    public List<java.time.Instant> slots(String loginEmail, Long engagementId, java.time.LocalDate date, int minutes) {
+        Engagement e = ownEngagement(me0(loginEmail), engagementId);
+        if (e.getPreparer() == null) {
+            return List.of();
+        }
+        return appointmentService.freeSlots(e.getPreparer().getId(), date, minutes);
+    }
+
+    @Override
+    @Transactional
+    public PortalAppointmentResponse book(String loginEmail, Long engagementId, java.time.Instant startsAt, int minutes, String topic) {
+        Client me = me0(loginEmail);
+        Engagement e = ownEngagement(me, engagementId);
+        return toPortal(appointmentService.bookForClient(me, e, startsAt, minutes, topic, loginEmail));
+    }
+
+    @Override
+    @Transactional
+    public PortalAppointmentResponse cancelAppointment(String loginEmail, Long appointmentId) {
+        Client me = me0(loginEmail);
+        Appointment a = appointmentRepository.findById(appointmentId)
+            .filter(x -> x.getClient().getId().equals(me.getId()))
+            .orElseThrow(() -> new ResourceNotFoundException("Appointment", appointmentId));
+        appointmentService.cancelForClient(a, loginEmail);
+        return toPortal(a);
+    }
+
+    private static PortalAppointmentResponse toPortal(Appointment a) {
+        Engagement e = a.getEngagement();
+        return new PortalAppointmentResponse(a.getId(), a.getPreparer().displayName(),
+            e == null ? null : e.getTaxYear() + " · " + e.getService().getName(),
+            a.getStartsAt(), a.getEndsAt(), a.getTopic(), a.getStatus());
     }
 
     /** The signed-in client. A CLIENT login that isn't linked (or was turned off) gets nothing. */

@@ -285,3 +285,30 @@ export interface InboxItem {
   unread: number;
   lastMessageAt: string;
 }
+
+export type AppointmentStatus = 'BOOKED' | 'CANCELED';
+
+export interface Appointment {
+  id: number;
+  clientId: number;
+  clientName: string;
+  preparerId: number;
+  preparerName: string;
+  engagementId: number | null;
+  engagementLabel: string | null;
+  startsAt: string;
+  endsAt: string;
+  topic: string;
+  status: AppointmentStatus;
+  bookedBy: string;
+}
+
+export interface PortalAppointment {
+  id: number;
+  preparerName: string;
+  engagementLabel: string | null;
+  startsAt: string;
+  endsAt: string;
+  topic: string;
+  status: AppointmentStatus;
+}

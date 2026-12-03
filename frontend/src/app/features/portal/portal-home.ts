@@ -9,24 +9,52 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { forkJoin } from 'rxjs';
-import { DOCUMENT_TYPE_LABELS, Message, PortalDocument, PortalEngagement, PortalInvoice, PortalProfile } from '../../core/models';
+import { DOCUMENT_TYPE_LABELS, Message, PortalAppointment, PortalDocument, PortalEngagement, PortalInvoice, PortalProfile } from '../../core/models';
 import { PortalApi } from '../../core/portal-api';
+import { firmDay, firmTime, FIRM_ZONE_LABEL, nextBusinessDay } from '../../core/firm-time';
 import { MessageThread } from '../../shared/message-thread';
+import { SlotPicker } from '../../shared/slot-picker';
+import { MatSelectModule } from '@angular/material/select';
 import { Notify } from '../../shared/notify';
 import { actionFor, headline, STAGES, stageIndex } from './portal-logic';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
+interface Booking {
+  day: string;
+  minutes: number;
+  topic: string;
+  chosen: string | null;
+  slots: string[];
+  loading: boolean;
+}
+
 @Component({
   selector: 'app-portal-home',
   imports: [CurrencyPipe, DatePipe, FormsModule, MatCardModule, MatButtonModule, MatIconModule, MatExpansionModule,
-    MatFormFieldModule, MatInputModule, MatProgressBarModule, MessageThread],
+    MatFormFieldModule, MatInputModule, MatProgressBarModule, MessageThread, SlotPicker, MatSelectModule],
   template: `
     <div class="page portal">
       @if (!profile()) { <mat-progress-bar mode="indeterminate" /> }
       @if (profile(); as me) {
         <h1 class="hello">Hello, {{ me.firstName }}</h1>
         <p class="muted">Here is where each of your returns stands and anything we need from you.</p>
+      }
+
+      @if (appointments().length) {
+        <mat-card appearance="outlined" class="engagement appts" data-testid="portal-appointments">
+          <div class="name">Your appointments</div>
+          @for (a of appointments(); track a.id) {
+            <div class="appt-row" data-testid="portal-appointment">
+              <mat-icon>event</mat-icon>
+              <div class="grow">
+                <strong>{{ day(a.startsAt) }}, {{ time(a.startsAt) }}–{{ time(a.endsAt) }} {{ zone }}</strong>
+                <div class="muted small">with {{ a.preparerName }} · {{ a.topic }}</div>
+              </div>
+              <button mat-button (click)="cancelAppointment(a)" data-testid="portal-cancel">Cancel</button>
+            </div>
+          }
+        </mat-card>
       }
 
       <input #picker type="file" accept="application/pdf,image/jpeg,image/png" hidden (change)="upload($event)" />
@@ -96,6 +124,37 @@ const MAX_BYTES = 10 * 1024 * 1024;
                 </div>
               }
               <p class="muted small">PDF, JPEG or PNG, up to 10 MB. A clear phone photo is fine.</p>
+            </mat-expansion-panel>
+          }
+          @if (e.status !== 'ACCEPTED') {
+            <mat-expansion-panel class="docs" (opened)="openBooking(e)" data-testid="portal-booking">
+              <mat-expansion-panel-header>
+                <mat-panel-title>Book a call</mat-panel-title>
+                <mat-panel-description>With your preparer, 30 or 60 minutes</mat-panel-description>
+              </mat-expansion-panel-header>
+              @if (booking()[e.id]; as b) {
+                <div class="book-row">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>Day</mat-label>
+                    <input matInput type="date" [ngModel]="b.day" (ngModelChange)="setBooking(e, { day: $event })" data-testid="portal-day" />
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>Length</mat-label>
+                    <mat-select [ngModel]="b.minutes" (ngModelChange)="setBooking(e, { minutes: $event })">
+                      <mat-option [value]="30">30 minutes</mat-option>
+                      <mat-option [value]="60">60 minutes</mat-option>
+                    </mat-select>
+                  </mat-form-field>
+                </div>
+                <app-slot-picker [slots]="b.slots" [loading]="b.loading" [chosen]="b.chosen" (chosenChange)="setBooking(e, { chosen: $event }, false)" />
+                <div class="book-row">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="grow">
+                    <mat-label>What would you like to talk about?</mat-label>
+                    <input matInput [ngModel]="b.topic" (ngModelChange)="setBooking(e, { topic: $event }, false)" maxlength="200" data-testid="portal-topic" />
+                  </mat-form-field>
+                  <button mat-flat-button [disabled]="!b.chosen" (click)="bookCall(e)" data-testid="portal-book">Book</button>
+                </div>
+              }
             </mat-expansion-panel>
           }
           <mat-expansion-panel class="docs" (opened)="loadMessages(e)" data-testid="portal-messages">
@@ -180,6 +239,10 @@ const MAX_BYTES = 10 * 1024 * 1024;
     .line { display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px; }
     .line.total { font-weight: 600; border-top: 1px solid var(--mat-sys-outline-variant); margin-top: 6px; padding-top: 8px; }
     .paid { color: #2e7d32; font-weight: 600; }
+    .appts .appt-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--mat-sys-outline-variant); }
+    .appts mat-icon { color: var(--mat-sys-primary); }
+    .grow { flex: 1; }
+    .book-row { display: flex; gap: 12px; align-items: center; margin: 8px 0; }
     .unread { color: var(--mat-sys-on-error); background: var(--mat-sys-error); padding: 0 8px; border-radius: 10px; font-size: 12px; }
     .due { font-weight: 600; }
     .due.overdue { color: var(--mat-sys-error); }
@@ -196,6 +259,11 @@ export class PortalHome {
   protected readonly invoices = signal<PortalInvoice[]>([]);
   protected readonly documents = signal<Record<number, PortalDocument[]>>({});
   protected readonly messages = signal<Record<number, Message[]>>({});
+  protected readonly appointments = signal<PortalAppointment[]>([]);
+  protected readonly booking = signal<Record<number, Booking>>({});
+  protected readonly day = firmDay;
+  protected readonly time = firmTime;
+  protected readonly zone = FIRM_ZONE_LABEL;
   protected readonly sending = signal(false);
   protected signature: Record<number, string> = {};
   private target: { engagement: PortalEngagement; document: PortalDocument } | null = null;
@@ -209,8 +277,10 @@ export class PortalHome {
   }
 
   private load(): void {
-    forkJoin({ me: this.api.me(), engagements: this.api.engagements(), invoices: this.api.invoices() }).subscribe({
-      next: ({ me, engagements, invoices }) => {
+    forkJoin({ me: this.api.me(), engagements: this.api.engagements(), invoices: this.api.invoices(),
+      appointments: this.api.appointments() }).subscribe({
+      next: ({ me, engagements, invoices, appointments }) => {
+        this.appointments.set(appointments);
         this.profile.set(me);
         this.engagements.set(engagements);
         this.invoices.set(invoices);
@@ -225,6 +295,44 @@ export class PortalHome {
   protected loadDocuments(e: PortalEngagement, force = false): void {
     if (this.documents()[e.id] && !force) return;
     this.api.documents(e.id).subscribe((docs) => this.documents.update((all) => ({ ...all, [e.id]: docs })));
+  }
+
+  protected openBooking(e: PortalEngagement): void {
+    if (!this.booking()[e.id]) {
+      this.setBooking(e, { day: nextBusinessDay(), minutes: 30, topic: '', chosen: null, slots: [], loading: true });
+    }
+  }
+
+  /** Updates the booking form of one return; a new day or length reloads the free times. */
+  protected setBooking(e: PortalEngagement, change: Partial<Booking>, reloadSlots = true): void {
+    const current = this.booking()[e.id] ?? { day: nextBusinessDay(), minutes: 30, topic: '', chosen: null, slots: [], loading: false };
+    const next: Booking = { ...current, ...change, ...(reloadSlots ? { chosen: null, loading: true } : {}) };
+    this.booking.update((all) => ({ ...all, [e.id]: next }));
+    if (reloadSlots && next.day) {
+      this.api.slots(e.id, next.day, next.minutes).subscribe({
+        next: (slots) => this.booking.update((all) => ({ ...all, [e.id]: { ...all[e.id], slots, loading: false } })),
+        error: () => this.booking.update((all) => ({ ...all, [e.id]: { ...all[e.id], slots: [], loading: false } })),
+      });
+    }
+  }
+
+  protected bookCall(e: PortalEngagement): void {
+    const b = this.booking()[e.id];
+    this.api.book(e.id, b.chosen!, b.minutes, b.topic.trim() || 'Questions about my return').subscribe({
+      next: (a) => {
+        this.notify.ok(`Booked: ${firmDay(a.startsAt)}, ${firmTime(a.startsAt)} ${FIRM_ZONE_LABEL}`);
+        this.setBooking(e, { topic: '' });   // fresh form; the free times reload without the one just taken
+        this.load();
+      },
+      error: (err) => { this.notify.error(err); this.setBooking(e, {}); },
+    });
+  }
+
+  protected cancelAppointment(a: PortalAppointment): void {
+    this.api.cancelAppointment(a.id).subscribe({
+      next: () => { this.notify.ok('Appointment canceled'); this.load(); },
+      error: (err) => this.notify.error(err),
+    });
   }
 
   protected loadMessages(e: PortalEngagement): void {
