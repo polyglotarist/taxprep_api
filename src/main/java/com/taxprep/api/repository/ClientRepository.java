@@ -1,0 +1,26 @@
+package com.taxprep.api.repository;
+
+import com.taxprep.api.entity.Client;
+import com.taxprep.api.enums.ClientType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface ClientRepository extends JpaRepository<Client, Long> {
+
+    boolean existsByEmailIgnoreCase(String email);
+
+    /** Matches first name, last name, business name or email; type is optional. */
+    @Query("""
+        select c from Client c
+        where (:type is null or c.clientType = :type)
+          and (:q is null
+               or lower(c.lastName) like lower(concat('%', :q, '%'))
+               or lower(c.firstName) like lower(concat('%', :q, '%'))
+               or lower(coalesce(c.businessName, '')) like lower(concat('%', :q, '%'))
+               or lower(c.email) like lower(concat('%', :q, '%')))
+        """)
+    Page<Client> search(@Param("q") String query, @Param("type") ClientType type, Pageable pageable);
+}
