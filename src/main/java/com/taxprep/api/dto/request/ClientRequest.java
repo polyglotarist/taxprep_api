@@ -22,7 +22,7 @@ public record ClientRequest(
     @Pattern(regexp = "[A-Z]{2}", message = "must be a 2-letter state code") @Schema(example = "FL") String state,
     @Pattern(regexp = "\\d{5}(-\\d{4})?", message = "must be a ZIP or ZIP+4") @Schema(example = "34102") String zip,
     @Schema(example = "MARRIED_FILING_JOINTLY") FilingStatus filingStatus,
-    @Pattern(regexp = "\\d{4}", message = "must be exactly 4 digits") @Schema(description = "Last 4 digits of the SSN or EIN only", example = "4321") String taxIdLast4,
+    @Pattern(regexp = "\\d{4}", message = "must be exactly 4 digits") @Schema(description = "Last 4 digits of the SSN or EIN only. On update, leave it out to keep the digits on file.", example = "4321") String taxIdLast4,
     @Size(max = 1000) @Schema(example = "Prefers email; two dependents") String notes) {
 
     @AssertTrue(message = "is required for business clients")
