@@ -81,6 +81,13 @@ docker compose up -d postgres     # start PostgreSQL 16 on port 5435
 ./mvnw spring-boot:run            # Flyway creates and seeds the tables; app on :8082
 ```
 
+### Whole app in Docker (demo)
+
+```bash
+cp .env.example .env              # then set POSTGRES_PASSWORD and APP_JWT_SECRET
+docker compose up -d --build      # database + API + Angular at http://localhost:8082
+```
+
 ### Front end (Angular)
 
 ```bash
@@ -154,7 +161,7 @@ This app follows the step-by-step structure of [LuxStay HMS](https://github.com/
 - [ ] Step 15 – Messages and appointments *(LuxStay: Dining)*
 - [x] Step 25 – Angular front end: staff app and client portal *(built after Step 12 so the demo is clickable early)*
 - [ ] Step 16 – End-to-end tests
-- [ ] Step 17 – Production Docker image and full local demo with Docker Compose
+- [x] Step 17 – Production Docker image and full local demo with Docker Compose
 - [ ] Steps 18–20 – AWS infrastructure, deploy pipeline, release *(on hold until the end, to avoid AWS charges)*
 
 ## Commit convention

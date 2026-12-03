@@ -17,5 +17,27 @@ services:
       timeout: 5s
       retries: 10
 
+  # The whole app (API + Angular) in one container. For day-to-day coding run only postgres
+  # (docker compose up -d postgres) and start the API from IntelliJ and the UI with ng serve.
+  app:
+    build: .
+    image: taxprep-app
+    container_name: taxprep-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: local   # local = demo users and demo data; prod settings come with the AWS steps
+      POSTGRES_HOST: postgres         # inside Docker the database is reached by its service name
+      POSTGRES_PORT: 5432             # the port inside Docker's network, not the one mapped on the Mac
+      SERVER_PORT: 8080
+    ports:
+      - "${APP_PORT:-8082}:8080"
+    volumes:
+      - documents:/data/documents
+
 volumes:
   pgdata:
+  documents:
