@@ -26,5 +26,13 @@ public record EngagementResponse(
     String notes,
     Instant signedAt,
     Instant filedAt,
-    Instant createdAt) {
+    Instant createdAt,
+    /** The deadline without any extension. */
+    LocalDate originalDueDate,
+    /** For an extension engagement: the return it extends. */
+    Long extendsEngagementId,
+    String extendsLabel,
+    /** For a return: its live extension engagement, if any. */
+    Long extensionEngagementId,
+    String extensionLabel) {
 }

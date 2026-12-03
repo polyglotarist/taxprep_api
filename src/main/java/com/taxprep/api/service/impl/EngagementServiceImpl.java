@@ -35,9 +35,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.Year;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Slf4j
@@ -79,6 +81,12 @@ public class EngagementServiceImpl implements EngagementService {
         if (request.taxYear() > currentYear) {
             throw new BusinessRuleException("Tax year " + request.taxYear() + " has not started yet");
         }
+        Engagement extended = null;
+        if (EXTENSION_FOR.containsKey(service.getCode())) {
+            extended = extendedReturn(request, client, service);
+        } else if (request.extendsEngagementId() != null) {
+            throw new BusinessRuleException("Only extension services (Form 4868, Form 7004) extend another return");
+        }
         if (engagementRepository.existsLive(client.getId(), service.getId(), request.taxYear())) {
             throw new BusinessRuleException("Client " + client.getId() + " already has a " + service.getCode()
                 + " engagement for " + request.taxYear());
@@ -93,6 +101,11 @@ public class EngagementServiceImpl implements EngagementService {
         engagement.setNotes(request.notes());
         engagement.setDueDate(dueDates.dueDate(service.getCode(), service.getCategory().getCode(),
             request.taxYear(), false));
+        if (extended != null) {
+            // The extension itself must be filed by the return's original deadline
+            engagement.setExtendsEngagement(extended);
+            engagement.setDueDate(originalDueDate(extended));
+        }
         if (request.preparerId() != null) {
             engagement.setPreparer(findPreparer(request.preparerId()));
         }
@@ -107,7 +120,14 @@ public class EngagementServiceImpl implements EngagementService {
 
     @Override
     public EngagementResponse getById(Long id) {
-        return mapper.toResponse(find(id));
+        EngagementResponse r = mapper.toResponse(find(id));
+        return engagementRepository.findFirstByExtendsEngagementIdAndStatusNot(id, EngagementStatus.CANCELED)
+            .map(ext -> new EngagementResponse(r.id(), r.clientId(), r.clientName(), r.serviceId(), r.serviceCode(),
+                r.serviceName(), r.taxYear(), r.preparerId(), r.preparerEmail(), r.preparerName(), r.status(),
+                r.allowedNextStatuses(), r.extensionFiled(), r.dueDate(), r.quotedFee(), r.notes(), r.signedAt(),
+                r.filedAt(), r.createdAt(), r.originalDueDate(), r.extendsEngagementId(), r.extendsLabel(),
+                ext.getId(), ext.getService().getCode() + " · " + ext.getStatus()))
+            .orElse(r);
     }
 
     @Override
@@ -161,6 +181,15 @@ public class EngagementServiceImpl implements EngagementService {
         if (target == EngagementStatus.FILED) {
             engagement.setFiledAt(now);
         }
+        Engagement extended = engagement.getExtendsEngagement();
+        if (extended != null && target == EngagementStatus.FILED) {
+            requireBeforeOriginalDeadline(extended);
+            applyExtension(extended, true, actor, "Extension filed (" + engagement.getService().getCode()
+                + ", engagement " + id + ")");
+        }
+        if (extended != null && target == EngagementStatus.REJECTED && extended.isExtensionFiled()) {
+            applyExtension(extended, false, actor, "Extension rejected by the IRS (engagement " + id + "): original deadline applies");
+        }
         if (target == EngagementStatus.IN_REVIEW) {
             openReviewRound(engagement, actor, now);
         }
@@ -207,6 +236,9 @@ public class EngagementServiceImpl implements EngagementService {
         if ("ADV".equals(service.getCategory().getCode())) {
             throw new BusinessRuleException("Service " + service.getCode() + " has no filing deadline to extend");
         }
+        if (extensionFiled && !engagement.isExtensionFiled()) {
+            requireBeforeOriginalDeadline(engagement);
+        }
         engagement.setExtensionFiled(extensionFiled);
         engagement.setDueDate(dueDates.dueDate(service.getCode(), service.getCategory().getCode(),
             engagement.getTaxYear(), extensionFiled));
@@ -238,6 +270,59 @@ public class EngagementServiceImpl implements EngagementService {
             .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         staffService.checkCanTakeMore(user, 1);
         return user;
+    }
+
+    /** Which returns each extension service can extend. */
+    private static final Map<String, Set<String>> EXTENSION_FOR = Map.of(
+        "4868", Set.of("1040", "1040-SC"),
+        "7004", Set.of("1120", "1120-S", "1065"));
+
+    private Engagement extendedReturn(CreateEngagementRequest request, Client client, TaxService service) {
+        if (request.extendsEngagementId() == null) {
+            throw new BusinessRuleException("Pick the return that Form " + service.getCode() + " extends");
+        }
+        Engagement target = engagementRepository.findById(request.extendsEngagementId())
+            .orElseThrow(() -> new ResourceNotFoundException("Engagement", request.extendsEngagementId()));
+        if (!target.getClient().getId().equals(client.getId()) || !target.getTaxYear().equals(request.taxYear())) {
+            throw new BusinessRuleException("The extension must be for the same client and tax year as the return");
+        }
+        if (!EXTENSION_FOR.get(service.getCode()).contains(target.getService().getCode())) {
+            throw new BusinessRuleException("Form " + service.getCode() + " can't extend a " + target.getService().getCode()
+                + "; it covers " + String.join(", ", new java.util.TreeSet<>(EXTENSION_FOR.get(service.getCode()))));
+        }
+        if (target.getStatus().isClosedForFiling()) {
+            throw new BusinessRuleException("That return is already " + target.getStatus());
+        }
+        if (engagementRepository.findFirstByExtendsEngagementIdAndStatusNot(target.getId(), EngagementStatus.CANCELED).isPresent()) {
+            throw new BusinessRuleException("That return already has an extension engagement");
+        }
+        requireBeforeOriginalDeadline(target);
+        return target;
+    }
+
+    /** An extension has to be filed by the return's original due date. */
+    private void requireBeforeOriginalDeadline(Engagement ret) {
+        LocalDate original = originalDueDate(ret);
+        if (original != null && LocalDate.now(clock).isAfter(original)) {
+            throw new BusinessRuleException("Too late for an extension: it had to be filed by the original deadline, "
+                + original.format(java.time.format.DateTimeFormatter.ofPattern("MMMM d, yyyy", java.util.Locale.US)));
+        }
+    }
+
+    private LocalDate originalDueDate(Engagement e) {
+        return dueDates.dueDate(e.getService().getCode(), e.getService().getCategory().getCode(), e.getTaxYear(), false);
+    }
+
+    /** Sets or clears the extension on a return because its extension engagement was filed or rejected. */
+    private void applyExtension(Engagement ret, boolean on, String actor, String note) {
+        if (ret.getStatus().isClosedForFiling()) {
+            return;
+        }
+        ret.setExtensionFiled(on);
+        ret.setDueDate(dueDates.dueDate(ret.getService().getCode(), ret.getService().getCategory().getCode(),
+            ret.getTaxYear(), on));
+        record(ret.getId(), ret.getStatus(), ret.getStatus(), actor, note + "; due " + ret.getDueDate());
+        log.info("Engagement {} extension {} via its extension engagement, due {}", ret.getId(), on, ret.getDueDate());
     }
 
     private Engagement find(Long id) {
