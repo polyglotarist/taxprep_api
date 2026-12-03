@@ -25,6 +25,12 @@ export const routes: Routes = [
         title: 'Clients · TaxPrep',
       },
       {
+        path: 'portal',
+        canActivate: [roleGuard('CLIENT')],
+        loadComponent: () => import('./features/portal/portal-home').then((m) => m.PortalHome),
+        title: 'My tax returns · TaxPrep',
+      },
+      {
         path: 'clients/:id',
         canActivate: [roleGuard(...STAFF)],
         loadComponent: () => import('./features/clients/client-detail').then((m) => m.ClientDetail),

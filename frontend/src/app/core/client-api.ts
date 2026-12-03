@@ -31,4 +31,12 @@ export class ClientApi {
   update(id: number, body: ClientRequest): Observable<Client> {
     return this.http.put<Client>(`${BASE}/${id}`, body);
   }
+
+  grantPortalAccess(id: number, email: string, password: string): Observable<Client> {
+    return this.http.post<Client>(`${BASE}/${id}/portal-access`, { email, password });
+  }
+
+  revokePortalAccess(id: number): Observable<Client> {
+    return this.http.delete<Client>(`${BASE}/${id}/portal-access`);
+  }
 }
