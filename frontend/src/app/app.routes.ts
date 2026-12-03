@@ -24,6 +24,18 @@ export const routes: Routes = [
         loadComponent: () => import('./features/clients/client-list').then((m) => m.ClientList),
         title: 'Clients · TaxPrep',
       },
+      {
+        path: 'clients/:id',
+        canActivate: [roleGuard(...STAFF)],
+        loadComponent: () => import('./features/clients/client-detail').then((m) => m.ClientDetail),
+        title: 'Client · TaxPrep',
+      },
+      {
+        path: 'engagements/:id',
+        canActivate: [roleGuard(...STAFF)],
+        loadComponent: () => import('./features/engagement/engagement-detail').then((m) => m.EngagementDetail),
+        title: 'Engagement · TaxPrep',
+      },
     ],
   },
   { path: '**', redirectTo: '' },

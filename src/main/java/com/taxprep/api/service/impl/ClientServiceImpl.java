@@ -60,7 +60,12 @@ public class ClientServiceImpl implements ClientService {
                 && clientRepository.existsByEmailIgnoreCase(request.email())) {
             throw new BusinessRuleException("A client with this email already exists");
         }
+        // The API never returns the stored digits, so an edit form can't send them back: no digits means "keep".
+        String keptTaxId = client.getTaxIdLast4();
         clientMapper.update(client, request);
+        if (request.taxIdLast4() == null) {
+            client.setTaxIdLast4(keptTaxId);
+        }
         normalise(client);
         log.info("Client {} updated", id);
         return clientMapper.toResponse(client);

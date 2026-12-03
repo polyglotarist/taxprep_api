@@ -168,4 +168,26 @@ class ClientServiceImplTest {
 
         assertThat(clientService.getById(1L).maskedTaxId()).isNull();
     }
+
+    @Test
+    void update_withoutTaxId_keepsTheDigitsOnFile() {
+        Client client = stored("maria@example.com");
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(client));
+        ClientRequest withoutDigits = new ClientRequest(ClientType.INDIVIDUAL, "Maria", "Lopez", null, "maria@example.com",
+                null, null, "Naples", "FL", null, null, null, null);
+
+        ClientResponse response = clientService.update(1L, withoutDigits);
+
+        assertThat(client.getTaxIdLast4()).isEqualTo("4321");
+        assertThat(response.maskedTaxId()).isEqualTo("***-**-4321");
+    }
+
+    @Test
+    void update_withNewTaxId_replacesIt() {
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(stored("maria@example.com")));
+        ClientRequest withDigits = new ClientRequest(ClientType.INDIVIDUAL, "Maria", "Lopez", null, "maria@example.com",
+                null, null, null, null, null, null, "9999", null);
+
+        assertThat(clientService.update(1L, withDigits).maskedTaxId()).isEqualTo("***-**-9999");
+    }
 }

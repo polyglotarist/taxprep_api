@@ -11,6 +11,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { RouterLink } from '@angular/router';
 import { catchError, map, of, startWith, Subject, switchMap } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { EngagementApi } from '../../core/engagement-api';
@@ -27,7 +28,7 @@ interface LoadState {
 @Component({
   selector: 'app-board',
   imports: [
-    DatePipe, FormsModule, MatCardModule, MatChipsModule, MatIconModule, MatSelectModule, MatSlideToggleModule,
+    DatePipe, FormsModule, RouterLink, MatCardModule, MatChipsModule, MatIconModule, MatSelectModule, MatSlideToggleModule,
     MatButtonModule, MatButtonToggleModule, MatProgressBarModule, MatTooltipModule,
   ],
   template: `
@@ -64,7 +65,7 @@ interface LoadState {
               <span class="count">{{ groups().get(column)?.length ?? 0 }}</span>
             </header>
             @for (e of groups().get(column); track e.id) {
-              <mat-card appearance="outlined" class="card" [class]="'due-' + due(e)" data-testid="engagement-card">
+              <mat-card appearance="outlined" class="card" [class]="'due-' + due(e)" [routerLink]="['/engagements', e.id]" data-testid="engagement-card">
                 <div class="client">{{ e.clientName }}</div>
                 <div class="service">
                   <span class="code">{{ e.serviceCode }}</span> · {{ e.taxYear }}
@@ -99,7 +100,8 @@ interface LoadState {
     .column { flex: 0 0 210px; background: var(--mat-sys-surface-container); border-radius: 12px; padding: 8px; }
     .column header { display: flex; justify-content: space-between; font: var(--mat-sys-title-small); padding: 4px 6px 8px; }
     .count { background: var(--mat-sys-surface-container-highest); border-radius: 10px; padding: 0 8px; font-size: 12px; }
-    .card { padding: 10px 12px; margin-bottom: 8px; border-left: 4px solid transparent; }
+    .card { padding: 10px 12px; margin-bottom: 8px; border-left: 4px solid transparent; cursor: pointer; }
+    .card:hover { background: var(--mat-sys-surface-container-low); }
     .card.due-overdue { border-left-color: var(--mat-sys-error); }
     .card.due-soon { border-left-color: #f9a825; }
     .client { font: var(--mat-sys-title-small); }

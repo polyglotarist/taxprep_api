@@ -1,26 +1,34 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
+import { Router, RouterLink } from '@angular/router';
 import { catchError, combineLatest, debounceTime, distinctUntilChanged, of, switchMap, tap } from 'rxjs';
+import { AuthService } from '../../core/auth.service';
 import { ClientApi } from '../../core/client-api';
 import { Client, ClientType } from '../../core/models';
 import { problemMessage } from '../../core/problem';
+import { ClientFormDialog } from './client-form-dialog';
 
 @Component({
   selector: 'app-client-list',
-  imports: [FormsModule, MatTableModule, MatPaginatorModule, MatFormFieldModule, MatInputModule, MatIconModule,
+  imports: [FormsModule, RouterLink, MatButtonModule, MatTableModule, MatPaginatorModule, MatFormFieldModule, MatInputModule, MatIconModule,
     MatButtonToggleModule, MatProgressBarModule],
   template: `
     <div class="page">
       <div class="page-header">
         <h1>Clients</h1>
+        @if (canCreate()) {
+          <button mat-flat-button (click)="create()" data-testid="new-client"><mat-icon>person_add</mat-icon>New client</button>
+        }
         <mat-button-toggle-group [ngModel]="type()" (ngModelChange)="setType($event)" hideSingleSelectionIndicator>
           <mat-button-toggle [value]="null">All</mat-button-toggle>
           <mat-button-toggle value="INDIVIDUAL">Individuals</mat-button-toggle>
@@ -63,7 +71,7 @@ import { problemMessage } from '../../core/problem';
           <td mat-cell *matCellDef="let c"><code>{{ c.maskedTaxId ?? '—' }}</code></td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
-        <tr mat-row *matRowDef="let row; columns: columns" data-testid="client-row"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns" class="link" [routerLink]="['/clients', row.id]" data-testid="client-row"></tr>
         <tr class="mat-row" *matNoDataRow><td class="mat-cell muted no-data" [attr.colspan]="columns.length">No clients match.</td></tr>
       </table>
       <mat-paginator [length]="total()" [pageSize]="size()" [pageIndex]="page()" [pageSizeOptions]="[10, 20, 50]" (page)="onPage($event)" />
@@ -76,10 +84,16 @@ import { problemMessage } from '../../core/problem';
     .type-icon { vertical-align: middle; font-size: 18px; width: 18px; height: 18px; margin-right: 4px; color: var(--mat-sys-on-surface-variant); }
     .error { color: var(--mat-sys-error); }
     .no-data { padding: 16px; }
+    .link { cursor: pointer; }
+    .link:hover { background: var(--mat-sys-surface-container); }
   `,
 })
 export class ClientList {
   private readonly api = inject(ClientApi);
+  private readonly dialog = inject(MatDialog);
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  protected readonly canCreate = computed(() => this.auth.hasAnyRole('ADMIN', 'FRONT_DESK', 'PREPARER'));
 
   protected readonly columns = ['name', 'type', 'email', 'phone', 'taxId'];
   protected readonly query = signal('');
@@ -114,6 +128,11 @@ export class ClientList {
           this.total.set(result.page.totalElements);
         }
       });
+  }
+
+  create(): void {
+    this.dialog.open(ClientFormDialog, { width: '640px' }).afterClosed()
+      .subscribe((saved?: Client) => saved && this.router.navigate(['/clients', saved.id]));
   }
 
   setQuery(q: string): void {

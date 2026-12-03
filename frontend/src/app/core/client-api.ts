@@ -1,7 +1,9 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Client, ClientType, Page } from './models';
+import { Client, ClientRequest, ClientType, Page } from './models';
+
+const BASE = '/api/v1/clients';
 
 @Injectable({ providedIn: 'root' })
 export class ClientApi {
@@ -15,6 +17,18 @@ export class ClientApi {
     if (type) {
       params = params.set('type', type);
     }
-    return this.http.get<Page<Client>>('/api/v1/clients', { params });
+    return this.http.get<Page<Client>>(BASE, { params });
+  }
+
+  get(id: number): Observable<Client> {
+    return this.http.get<Client>(`${BASE}/${id}`);
+  }
+
+  create(body: ClientRequest): Observable<Client> {
+    return this.http.post<Client>(BASE, body);
+  }
+
+  update(id: number, body: ClientRequest): Observable<Client> {
+    return this.http.put<Client>(`${BASE}/${id}`, body);
   }
 }

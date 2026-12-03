@@ -63,3 +63,8 @@ body {
 .spacer {
   flex: 1;
 }
+
+.snack-error {
+  --mat-snack-bar-container-color: var(--mat-sys-error-container);
+  --mat-snack-bar-supporting-text-color: var(--mat-sys-on-error-container);
+}
