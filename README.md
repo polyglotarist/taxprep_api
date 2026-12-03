@@ -160,7 +160,7 @@ This app follows the step-by-step structure of [LuxStay HMS](https://github.com/
 - [ ] Step 14 – Review workflow *(LuxStay: Housekeeping)*
 - [ ] Step 15 – Messages and appointments *(LuxStay: Dining)*
 - [x] Step 25 – Angular front end: staff app and client portal *(built after Step 12 so the demo is clickable early)*
-- [ ] Step 16 – End-to-end tests
+- [x] Step 16 – End-to-end tests
 - [x] Step 17 – Production Docker image and full local demo with Docker Compose
 - [ ] Steps 18–20 – AWS infrastructure, deploy pipeline, release *(on hold until the end, to avoid AWS charges)*
 
