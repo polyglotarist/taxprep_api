@@ -16,9 +16,11 @@ import com.taxprep.api.exception.ResourceNotFoundException;
 import com.taxprep.api.mapper.EngagementMapper;
 import com.taxprep.api.repository.AppUserRepository;
 import com.taxprep.api.repository.ClientRepository;
+import com.taxprep.api.repository.EngagementDocumentRepository;
 import com.taxprep.api.repository.EngagementRepository;
 import com.taxprep.api.repository.EngagementStatusChangeRepository;
 import com.taxprep.api.repository.TaxServiceRepository;
+import com.taxprep.api.service.DocumentService;
 import com.taxprep.api.service.DueDateCalculator;
 import com.taxprep.api.service.impl.EngagementServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyShort;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -59,6 +62,8 @@ class EngagementServiceImplTest {
     @Mock ClientRepository clientRepository;
     @Mock TaxServiceRepository serviceRepository;
     @Mock AppUserRepository userRepository;
+    @Mock EngagementDocumentRepository documentRepository;
+    @Mock DocumentService documentService;
 
     EngagementServiceImpl service;
 
@@ -69,7 +74,7 @@ class EngagementServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new EngagementServiceImpl(engagementRepository, historyRepository, clientRepository,
-            serviceRepository, userRepository, new DueDateCalculator(), Mappers.getMapper(EngagementMapper.class),
+            serviceRepository, userRepository, documentRepository, documentService, new DueDateCalculator(), Mappers.getMapper(EngagementMapper.class),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
         maria = new Client();
@@ -314,5 +319,49 @@ class EngagementServiceImplTest {
         service.search(EngagementStatus.IN_PREP, 1L, 2L, (short) 2025, PageRequest.of(0, 20));
 
         verify(engagementRepository).search(EngagementStatus.IN_PREP, 1L, 2L, (short) 2025, PageRequest.of(0, 20));
+    }
+
+    @Test
+    void create_buildsTheDocumentChecklist() {
+        clientAndServiceExist();
+        when(engagementRepository.save(any(Engagement.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.create(new CreateEngagementRequest(1L, 1L, (short) 2025, null, null), "fd");
+
+        verify(documentService).createChecklist(any(Engagement.class));
+    }
+
+    @Test
+    void changeStatus_toInPrepWithOpenRequiredDocuments_throws409() {
+        Engagement e = engagement(EngagementStatus.AWAITING_DOCS);
+        e.setPreparer(preparer);
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(e));
+        when(documentRepository.countOpenRequired(eq(10L), any())).thenReturn(2L);
+
+        assertThatThrownBy(() -> service.changeStatus(10L, EngagementStatus.IN_PREP, null, "p"))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("2 required document(s)");
+    }
+
+    @Test
+    void changeStatus_toInPrepWithChecklistDone_succeeds() {
+        Engagement e = engagement(EngagementStatus.AWAITING_DOCS);
+        e.setPreparer(preparer);
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(e));
+        when(documentRepository.countOpenRequired(eq(10L), any())).thenReturn(0L);
+
+        assertThat(service.changeStatus(10L, EngagementStatus.IN_PREP, null, "p").status())
+            .isEqualTo(EngagementStatus.IN_PREP);
+    }
+
+    @Test
+    void changeStatus_rejectedBackToInPrep_skipsTheDocumentCheck() {
+        Engagement e = engagement(EngagementStatus.REJECTED);
+        e.setPreparer(preparer);
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(e));
+
+        service.changeStatus(10L, EngagementStatus.IN_PREP, "IRS rejected: dependent SSN typo", "p");
+
+        verify(documentRepository, never()).countOpenRequired(anyLong(), any());
     }
 }
