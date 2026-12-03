@@ -46,7 +46,7 @@ class EngagementControllerTest {
 
     static EngagementResponse engagement(EngagementStatus status) {
         return new EngagementResponse(10L, 1L, "Maria Lopez", 1L, "1040", "Individual Return (Form 1040)",
-            (short) 2025, 2L, "preparer@taxprep.test", status, status.next(), false, LocalDate.of(2026, 4, 15),
+            (short) 2025, 2L, "preparer@taxprep.test", "Sam Rivera", status, status.next(), false, LocalDate.of(2026, 4, 15),
             new BigDecimal("275.00"), null, null, null, Instant.parse("2026-02-10T15:00:00Z"));
     }
 
