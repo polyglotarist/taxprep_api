@@ -134,7 +134,7 @@ This app follows the step-by-step structure of [LuxStay HMS](https://github.com/
 - [x] Step 6 – CI with GitHub Actions and 80% coverage gate
 - [x] Step 7 – JWT security and roles
 - [x] Step 8 – Logging and production profile
-- [ ] Step 9 – Clients *(LuxStay: Guests)*
+- [x] Step 9 – Clients *(LuxStay: Guests)*
 - [ ] Step 10 – Engagements *(LuxStay: Reservations)*
 - [ ] Step 11 – Billing: invoices and payments
 - [ ] Step 12 – Documents and intake *(LuxStay: Front desk)*
