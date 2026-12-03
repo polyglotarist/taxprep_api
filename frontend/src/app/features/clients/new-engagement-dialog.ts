@@ -8,6 +8,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { CatalogApi } from '../../core/catalog-api';
+import { staffLabel } from '../../core/models';
 import { EngagementApi } from '../../core/engagement-api';
 import { Client, Engagement } from '../../core/models';
 import { problemMessage } from '../../core/problem';
@@ -37,7 +38,7 @@ import { problemMessage } from '../../core/problem';
           <mat-label>Preparer</mat-label>
           <mat-select formControlName="preparerId">
             <mat-option [value]="null">Assign later</mat-option>
-            @for (p of preparers(); track p.id) { <mat-option [value]="p.id">{{ p.email }}</mat-option> }
+            @for (p of preparers(); track p.id) { <mat-option [value]="p.id">{{ label(p) }}</mat-option> }
           </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline">
@@ -65,7 +66,8 @@ export class NewEngagementDialog {
   private readonly catalog = inject(CatalogApi);
   protected readonly client = inject<Client>(MAT_DIALOG_DATA);
   protected readonly services = toSignal(this.catalog.activeServices$, { initialValue: [] });
-  protected readonly preparers = toSignal(this.catalog.preparers$, { initialValue: [] });
+  protected readonly preparers = toSignal(this.catalog.preparers(), { initialValue: [] });
+  protected readonly label = staffLabel;
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 

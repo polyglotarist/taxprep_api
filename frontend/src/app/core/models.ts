@@ -21,6 +21,7 @@ export interface Engagement {
   taxYear: number;
   preparerId: number | null;
   preparerEmail: string | null;
+  preparerName: string | null;
   status: EngagementStatus;
   allowedNextStatuses: EngagementStatus[];
   extensionFiled: boolean;
@@ -92,8 +93,22 @@ export interface TaxService {
 export interface Staff {
   id: number;
   email: string;
+  fullName: string | null;
   role: Role;
   enabled: boolean;
+  capacity: number | null;
+  openEngagements: number;
+  overdueEngagements: number;
+}
+
+export const ROLE_LABELS: Record<Role, string> = {
+  ADMIN: 'Admin', PREPARER: 'Preparer', REVIEWER: 'Reviewer', FRONT_DESK: 'Front desk', CLIENT: 'Client',
+};
+
+/** "Sam Rivera · 4/25 open" for dropdowns. */
+export function staffLabel(s: Staff): string {
+  const name = s.fullName ?? s.email;
+  return s.capacity ? `${name} · ${s.openEngagements}/${s.capacity} open` : `${name} · ${s.openEngagements} open`;
 }
 
 export type DocumentStatus = 'REQUESTED' | 'RECEIVED' | 'ACCEPTED' | 'REJECTED' | 'WAIVED';

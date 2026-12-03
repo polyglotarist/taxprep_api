@@ -12,7 +12,9 @@ export class CatalogApi {
     .get<Page<TaxService>>('/api/v1/services', { params: new HttpParams().set('active', true).set('size', 100).set('sort', 'code') })
     .pipe(map((p) => p.content), shareReplay(1));
 
-  readonly preparers$: Observable<Staff[]> = this.http
-    .get<Staff[]>('/api/v1/staff', { params: { role: 'PREPARER' } })
-    .pipe(map((list) => list.filter((s) => s.enabled)), shareReplay(1));
+  /** Enabled preparers with their current workload; not cached, because workload changes as people assign. */
+  preparers(): Observable<Staff[]> {
+    return this.http.get<Staff[]>('/api/v1/staff', { params: { role: 'PREPARER' } })
+      .pipe(map((list) => list.filter((s) => s.enabled)));
+  }
 }

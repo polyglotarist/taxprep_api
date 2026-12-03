@@ -78,7 +78,7 @@ interface LoadState {
                     </span>
                   }
                   <span class="preparer" [matTooltip]="e.preparerEmail ?? 'No preparer assigned'">
-                    <mat-icon inline>person</mat-icon>{{ initials(e.preparerEmail) }}
+                    <mat-icon inline>person</mat-icon>{{ e.preparerName ?? 'Unassigned' }}
                   </span>
                 </div>
               </mat-card>
@@ -166,8 +166,4 @@ export class Board {
     return state === 'overdue' ? 'Past due' : state === 'soon' ? 'Due within 30 days' : 'Due date';
   }
 
-  /** The part of the email before the @, e.g. "preparer2". */
-  protected initials(email: string | null): string {
-    return email ? email.split('@')[0] : 'Unassigned';
-  }
 }
