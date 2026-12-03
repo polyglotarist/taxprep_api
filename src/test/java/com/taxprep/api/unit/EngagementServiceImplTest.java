@@ -1,0 +1,318 @@
+package com.taxprep.api.unit;
+
+import com.taxprep.api.dto.request.CreateEngagementRequest;
+import com.taxprep.api.dto.response.EngagementResponse;
+import com.taxprep.api.entity.AppUser;
+import com.taxprep.api.entity.Client;
+import com.taxprep.api.entity.Engagement;
+import com.taxprep.api.entity.EngagementStatusChange;
+import com.taxprep.api.entity.ServiceCategory;
+import com.taxprep.api.entity.TaxService;
+import com.taxprep.api.enums.ClientType;
+import com.taxprep.api.enums.EngagementStatus;
+import com.taxprep.api.enums.Role;
+import com.taxprep.api.exception.BusinessRuleException;
+import com.taxprep.api.exception.ResourceNotFoundException;
+import com.taxprep.api.mapper.EngagementMapper;
+import com.taxprep.api.repository.AppUserRepository;
+import com.taxprep.api.repository.ClientRepository;
+import com.taxprep.api.repository.EngagementRepository;
+import com.taxprep.api.repository.EngagementStatusChangeRepository;
+import com.taxprep.api.repository.TaxServiceRepository;
+import com.taxprep.api.service.DueDateCalculator;
+import com.taxprep.api.service.impl.EngagementServiceImpl;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mapstruct.factory.Mappers;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyShort;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class EngagementServiceImplTest {
+
+    static final Instant NOW = Instant.parse("2026-02-10T15:00:00Z");
+
+    @Mock EngagementRepository engagementRepository;
+    @Mock EngagementStatusChangeRepository historyRepository;
+    @Mock ClientRepository clientRepository;
+    @Mock TaxServiceRepository serviceRepository;
+    @Mock AppUserRepository userRepository;
+
+    EngagementServiceImpl service;
+
+    Client maria;
+    TaxService form1040;
+    AppUser preparer;
+
+    @BeforeEach
+    void setUp() {
+        service = new EngagementServiceImpl(engagementRepository, historyRepository, clientRepository,
+            serviceRepository, userRepository, new DueDateCalculator(), Mappers.getMapper(EngagementMapper.class),
+            Clock.fixed(NOW, ZoneOffset.UTC));
+
+        maria = new Client();
+        maria.setId(1L);
+        maria.setClientType(ClientType.INDIVIDUAL);
+        maria.setFirstName("Maria");
+        maria.setLastName("Lopez");
+
+        ServiceCategory individual = new ServiceCategory();
+        individual.setCode("IND");
+        form1040 = new TaxService();
+        form1040.setId(1L);
+        form1040.setCode("1040");
+        form1040.setBaseFee(new BigDecimal("275.00"));
+        form1040.setActive(true);
+        form1040.setCategory(individual);
+
+        preparer = new AppUser();
+        preparer.setId(2L);
+        preparer.setEmail("preparer@taxprep.test");
+        preparer.setRole(Role.PREPARER);
+    }
+
+    private void clientAndServiceExist() {
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(maria));
+        when(serviceRepository.findById(1L)).thenReturn(Optional.of(form1040));
+    }
+
+    private Engagement engagement(EngagementStatus status) {
+        Engagement e = new Engagement();
+        e.setId(10L);
+        e.setClient(maria);
+        e.setService(form1040);
+        e.setTaxYear((short) 2025);
+        e.setStatus(status);
+        e.setQuotedFee(form1040.getBaseFee());
+        return e;
+    }
+
+    @Test
+    void create_opensDraftWithQuotedFeeDueDateAndHistory() {
+        clientAndServiceExist();
+        when(userRepository.findById(2L)).thenReturn(Optional.of(preparer));
+        when(engagementRepository.save(any(Engagement.class))).thenAnswer(inv -> {
+            Engagement e = inv.getArgument(0);
+            e.setId(10L);
+            return e;
+        });
+
+        EngagementResponse response = service.create(
+            new CreateEngagementRequest(1L, 1L, (short) 2025, 2L, null), "front_desk@taxprep.test");
+
+        assertThat(response.status()).isEqualTo(EngagementStatus.DRAFT);
+        assertThat(response.quotedFee()).isEqualByComparingTo("275.00");
+        assertThat(response.dueDate()).isEqualTo(LocalDate.of(2026, 4, 15));
+        assertThat(response.clientName()).isEqualTo("Maria Lopez");
+        assertThat(response.preparerEmail()).isEqualTo("preparer@taxprep.test");
+
+        ArgumentCaptor<EngagementStatusChange> change = ArgumentCaptor.forClass(EngagementStatusChange.class);
+        verify(historyRepository).save(change.capture());
+        assertThat(change.getValue().getToStatus()).isEqualTo(EngagementStatus.DRAFT);
+        assertThat(change.getValue().getChangedBy()).isEqualTo("front_desk@taxprep.test");
+        assertThat(change.getValue().getChangedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void create_whenDuplicate_throws409() {
+        clientAndServiceExist();
+        when(engagementRepository.existsLive(1L, 1L, (short) 2025)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(new CreateEngagementRequest(1L, 1L, (short) 2025, null, null), "u"))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("already has a 1040 engagement for 2025");
+        verify(engagementRepository, never()).save(any());
+    }
+
+    @Test
+    void create_forFutureYear_throws409() {
+        clientAndServiceExist();
+
+        assertThatThrownBy(() -> service.create(new CreateEngagementRequest(1L, 1L, (short) 2027, null, null), "u"))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("has not started");
+    }
+
+    @Test
+    void create_forAnonymisedClient_throws409() {
+        maria.setAnonymised(true);
+        clientAndServiceExist();
+
+        assertThatThrownBy(() -> service.create(new CreateEngagementRequest(1L, 1L, (short) 2025, null, null), "u"))
+            .isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    void create_forInactiveService_throws409() {
+        form1040.setActive(false);
+        clientAndServiceExist();
+
+        assertThatThrownBy(() -> service.create(new CreateEngagementRequest(1L, 1L, (short) 2025, null, null), "u"))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("no longer offered");
+    }
+
+    @Test
+    void create_withUnknownClient_throws404() {
+        when(clientRepository.findById(9L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.create(new CreateEngagementRequest(9L, 1L, (short) 2025, null, null), "u"))
+            .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void changeStatus_allowedMove_updatesAndRecordsHistory() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.LETTER_SENT)));
+
+        EngagementResponse response = service.changeStatus(10L, EngagementStatus.SIGNED, "Signed in office", "fd");
+
+        assertThat(response.status()).isEqualTo(EngagementStatus.SIGNED);
+        assertThat(response.signedAt()).isEqualTo(NOW);
+        assertThat(response.allowedNextStatuses()).containsExactlyInAnyOrder(
+            EngagementStatus.AWAITING_DOCS, EngagementStatus.CANCELED);
+        verify(historyRepository).save(any(EngagementStatusChange.class));
+    }
+
+    @Test
+    void changeStatus_toFiled_setsFiledAt() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.READY_TO_FILE)));
+
+        assertThat(service.changeStatus(10L, EngagementStatus.FILED, null, "p").filedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void changeStatus_illegalMove_throws409AndRecordsNothing() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.DRAFT)));
+
+        assertThatThrownBy(() -> service.changeStatus(10L, EngagementStatus.FILED, null, "p"))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("cannot move from DRAFT to FILED");
+        verify(historyRepository, never()).save(any());
+    }
+
+    @Test
+    void changeStatus_toInPrepWithoutPreparer_throws409() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.AWAITING_DOCS)));
+
+        assertThatThrownBy(() -> service.changeStatus(10L, EngagementStatus.IN_PREP, null, "p"))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("Assign a preparer");
+    }
+
+    @Test
+    void assignPreparer_rejectsUsersWhoAreNotPreparers() {
+        AppUser reviewer = new AppUser();
+        reviewer.setId(3L);
+        reviewer.setRole(Role.REVIEWER);
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.DRAFT)));
+        when(userRepository.findById(3L)).thenReturn(Optional.of(reviewer));
+
+        assertThatThrownBy(() -> service.assignPreparer(10L, 3L))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("not an active preparer");
+    }
+
+    @Test
+    void assignPreparer_rejectsDisabledPreparer() {
+        preparer.setEnabled(false);
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.DRAFT)));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(preparer));
+
+        assertThatThrownBy(() -> service.assignPreparer(10L, 2L)).isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    void assignPreparer_onFiledEngagement_throws409() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.FILED)));
+
+        assertThatThrownBy(() -> service.assignPreparer(10L, 2L)).isInstanceOf(BusinessRuleException.class);
+        verify(userRepository, never()).findById(anyLong());
+    }
+
+    @Test
+    void assignPreparer_setsPreparer() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.SIGNED)));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(preparer));
+
+        assertThat(service.assignPreparer(10L, 2L).preparerId()).isEqualTo(2L);
+    }
+
+    @Test
+    void setExtension_movesDueDateToOctober() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.IN_PREP)));
+
+        EngagementResponse response = service.setExtension(10L, true);
+
+        assertThat(response.extensionFiled()).isTrue();
+        assertThat(response.dueDate()).isEqualTo(LocalDate.of(2026, 10, 15));
+    }
+
+    @Test
+    void setExtension_onAdvisoryService_throws409() {
+        form1040.getCategory().setCode("ADV");
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.IN_PREP)));
+
+        assertThatThrownBy(() -> service.setExtension(10L, true))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("no filing deadline");
+    }
+
+    @Test
+    void setExtension_afterFiling_throws409() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.ACCEPTED)));
+
+        assertThatThrownBy(() -> service.setExtension(10L, true)).isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    void history_returnsChangesInOrder() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.LETTER_SENT)));
+        EngagementStatusChange opened = new EngagementStatusChange();
+        opened.setToStatus(EngagementStatus.DRAFT);
+        EngagementStatusChange sent = new EngagementStatusChange();
+        sent.setFromStatus(EngagementStatus.DRAFT);
+        sent.setToStatus(EngagementStatus.LETTER_SENT);
+        when(historyRepository.findByEngagementIdOrderByChangedAtAscIdAsc(10L)).thenReturn(List.of(opened, sent));
+
+        assertThat(service.history(10L)).extracting(h -> h.toStatus())
+            .containsExactly(EngagementStatus.DRAFT, EngagementStatus.LETTER_SENT);
+    }
+
+    @Test
+    void getById_whenMissing_throws404() {
+        when(engagementRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getById(99L)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void search_passesFiltersThrough() {
+        when(engagementRepository.search(any(), any(), any(), anyShort(), any(Pageable.class))).thenReturn(Page.empty());
+
+        service.search(EngagementStatus.IN_PREP, 1L, 2L, (short) 2025, PageRequest.of(0, 20));
+
+        verify(engagementRepository).search(EngagementStatus.IN_PREP, 1L, 2L, (short) 2025, PageRequest.of(0, 20));
+    }
+}
