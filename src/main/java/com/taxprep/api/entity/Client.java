@@ -65,4 +65,12 @@ public class Client extends BaseEntity {
 
     @Column(nullable = false)
     private boolean anonymised;
+
+    /** The business name for businesses, otherwise "First Last". */
+    public String displayName() {
+        if (clientType == ClientType.BUSINESS && businessName != null) {
+            return businessName;
+        }
+        return firstName + " " + lastName;
+    }
 }

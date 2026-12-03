@@ -12,20 +12,13 @@ import org.mapstruct.ReportingPolicy;
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
 public interface ClientMapper {
 
-    @Mapping(target = "displayName", expression = "java(displayName(client))")
+    @Mapping(target = "displayName", expression = "java(client.displayName())")
     @Mapping(target = "maskedTaxId", expression = "java(maskTaxId(client))")
     ClientResponse toResponse(Client client);
 
     Client toEntity(ClientRequest request);
 
     void update(@MappingTarget Client client, ClientRequest request);
-
-    default String displayName(Client client) {
-        if (client.getClientType() == ClientType.BUSINESS && client.getBusinessName() != null) {
-            return client.getBusinessName();
-        }
-        return client.getFirstName() + " " + client.getLastName();
-    }
 
     /** SSN as ***-**-1234, EIN as **-***1234; null when no digits are on file. */
     default String maskTaxId(Client client) {
