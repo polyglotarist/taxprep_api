@@ -1,0 +1,6 @@
+package com.taxprep.api.enums;
+
+public enum DocumentType {
+    PHOTO_ID, PRIOR_YEAR_RETURN, W2, FORM_1099_INT, FORM_1099_NEC, FORM_1098, PROFIT_LOSS, BALANCE_SHEET,
+    BANK_STATEMENT, IRS_NOTICE, OTHER
+}
