@@ -65,8 +65,19 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
         <mat-card appearance="outlined" class="facts">
           <div><span class="label">Due</span>
             {{ d.engagement.dueDate ? (d.engagement.dueDate | date: 'MMM d, y') : 'No filing deadline' }}
-            @if (d.engagement.extensionFiled) { <span class="ext">extension</span> }
+            @if (d.engagement.extensionFiled) {
+              <span class="ext">extension</span>
+              <div class="muted small">originally {{ d.engagement.originalDueDate | date: 'MMM d, y' }}</div>
+            }
           </div>
+          @if (d.engagement.extendsEngagementId) {
+            <div><span class="label">Extends</span>
+              <a [routerLink]="['/engagements', d.engagement.extendsEngagementId]" data-testid="extends-link">{{ d.engagement.extendsLabel }}</a></div>
+          }
+          @if (d.engagement.extensionEngagementId) {
+            <div><span class="label">Extension</span>
+              <a [routerLink]="['/engagements', d.engagement.extensionEngagementId]" data-testid="extension-link">{{ d.engagement.extensionLabel }}</a></div>
+          }
           <div><span class="label">Quoted fee</span>{{ d.engagement.quotedFee | currency }}</div>
           <div><span class="label">Preparer</span>
             @if (canAssign() && open()) {
@@ -78,8 +89,16 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
               {{ d.engagement.preparerName ?? 'Unassigned' }}
             }
           </div>
-          @if (d.engagement.dueDate && canExtend() && open()) {
-            <mat-slide-toggle [ngModel]="d.engagement.extensionFiled" (ngModelChange)="extend($event)">Extension filed</mat-slide-toggle>
+          @if (d.engagement.dueDate && canExtend() && open() && !d.engagement.extendsEngagementId) {
+            <div>
+              <mat-slide-toggle [ngModel]="d.engagement.extensionFiled" (ngModelChange)="extend($event)"
+                                [disabled]="tooLate(d.engagement)" data-testid="extension-toggle">Extension filed</mat-slide-toggle>
+              @if (tooLate(d.engagement)) {
+                <div class="muted small">The original deadline has passed; an extension can't be filed now.</div>
+              } @else if (d.engagement.extensionEngagementId && !d.engagement.extensionFiled) {
+                <div class="muted small">Switches on by itself when the extension engagement is marked filed.</div>
+              }
+            </div>
           }
         </mat-card>
 
@@ -155,6 +174,7 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
     .facts { display: flex; flex-direction: row; flex-wrap: wrap; gap: 32px; align-items: center; padding: 16px 20px; }
     .label { display: block; font: var(--mat-sys-label-small); color: var(--mat-sys-on-surface-variant); text-transform: uppercase; }
     .preparer { width: 240px; }
+    .small { font-size: 12px; }
     .ext { margin-left: 6px; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--mat-sys-tertiary-container); }
     .moves { display: flex; gap: 8px; align-items: center; margin: 16px 0; flex-wrap: wrap; }
     .tabs { margin-top: 8px; }
@@ -241,6 +261,11 @@ export class EngagementDetail {
   }
 
   /** In review, only cancel is a plain move; approving and sending back go through the review box. */
+  /** Past the original deadline and not extended yet: the switch can't turn on any more. */
+  protected tooLate(e: Engagement): boolean {
+    return !e.extensionFiled && !!e.originalDueDate && e.originalDueDate < new Date().toISOString().slice(0, 10);
+  }
+
   protected moves(e: Engagement): EngagementStatus[] {
     return e.status === 'IN_REVIEW' ? e.allowedNextStatuses.filter((s) => s === 'CANCELED') : e.allowedNextStatuses;
   }

@@ -16,6 +16,7 @@ export interface NewEngagement {
   taxYear: number;
   preparerId: number | null;
   notes: string | null;
+  extendsEngagementId?: number | null;
 }
 
 const BASE = '/api/v1/engagements';

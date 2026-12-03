@@ -7,7 +7,8 @@ function engagement(id: number, status: EngagementStatus, extra: Partial<Engagem
     id, clientId: id, clientName: `Client ${id}`, serviceId: 1, serviceCode: '1040', serviceName: 'Form 1040',
     taxYear: 2026, preparerId: 2, preparerEmail: 'preparer@taxprep.test', preparerName: 'Sam Rivera', status, allowedNextStatuses: [],
     extensionFiled: false, dueDate: '2027-04-15', quotedFee: 275, notes: null, signedAt: null, filedAt: null,
-    createdAt: '2026-12-01T00:00:00Z', ...extra,
+    createdAt: '2026-12-01T00:00:00Z', originalDueDate: '2027-04-15', extendsEngagementId: null,
+    extendsLabel: null, extensionEngagementId: null, extensionLabel: null, ...extra,
   };
 }
 
