@@ -421,4 +421,142 @@ class EngagementServiceImplTest {
         assertThat(service.completeReview(10L, EngagementStatus.READY_TO_FILE, "ok", "r").status())
             .isEqualTo(EngagementStatus.READY_TO_FILE);
     }
+
+    // ---- Extensions (Form 4868 / 7004) ----
+
+    private TaxService service(String code, String category, long id) {
+        com.taxprep.api.entity.ServiceCategory c = new com.taxprep.api.entity.ServiceCategory();
+        c.setCode(category);
+        TaxService s = new TaxService();
+        s.setId(id);
+        s.setCode(code);
+        s.setName("Form " + code);
+        s.setBaseFee(new BigDecimal("75.00"));
+        s.setActive(true);
+        s.setCategory(c);
+        return s;
+    }
+
+    @Test
+    void extension_linksToTheReturnAndIsDueOnItsOriginalDeadline() {
+        Engagement ret = engagement(EngagementStatus.AWAITING_DOCS);   // 1040, 2025, client Maria
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(maria));
+        when(serviceRepository.findById(5L)).thenReturn(Optional.of(service("4868", "IND", 5)));
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(ret));
+        when(engagementRepository.save(any(Engagement.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EngagementResponse ext = service.create(new CreateEngagementRequest(1L, 5L, (short) 2025, null, null, 10L), "fd");
+
+        assertThat(ext.extendsEngagementId()).isEqualTo(10L);
+        assertThat(ext.extendsLabel()).isEqualTo("1040 · 2025");
+        assertThat(ext.dueDate()).isEqualTo(LocalDate.of(2026, 4, 15));
+    }
+
+    @Test
+    void extension_withoutAReturn_throws409() {
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(maria));
+        when(serviceRepository.findById(5L)).thenReturn(Optional.of(service("4868", "IND", 5)));
+
+        assertThatThrownBy(() -> service.create(new CreateEngagementRequest(1L, 5L, (short) 2025, null, null), "fd"))
+            .hasMessageContaining("Pick the return");
+    }
+
+    @Test
+    void extension_wrongFormForTheReturn_throws409() {
+        Engagement ret = engagement(EngagementStatus.AWAITING_DOCS);   // a 1040
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(maria));
+        when(serviceRepository.findById(6L)).thenReturn(Optional.of(service("7004", "BUS", 6)));
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(ret));
+
+        assertThatThrownBy(() -> service.create(new CreateEngagementRequest(1L, 6L, (short) 2025, null, null, 10L), "fd"))
+            .hasMessageContaining("Form 7004 can't extend a 1040");
+    }
+
+    @Test
+    void extension_afterTheOriginalDeadline_throws409() {
+        Engagement ret = engagement(EngagementStatus.IN_PREP);
+        ret.setTaxYear((short) 2024);                                    // due April 15, 2025; "today" is Feb 10, 2026
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(maria));
+        when(serviceRepository.findById(5L)).thenReturn(Optional.of(service("4868", "IND", 5)));
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(ret));
+
+        assertThatThrownBy(() -> service.create(new CreateEngagementRequest(1L, 5L, (short) 2024, null, null, 10L), "fd"))
+            .hasMessageContaining("Too late for an extension")
+            .hasMessageContaining("April 15, 2025");
+    }
+
+    @Test
+    void extension_whenTheReturnAlreadyHasOne_throws409() {
+        Engagement ret = engagement(EngagementStatus.IN_PREP);
+        when(clientRepository.findById(1L)).thenReturn(Optional.of(maria));
+        when(serviceRepository.findById(5L)).thenReturn(Optional.of(service("4868", "IND", 5)));
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(ret));
+        when(engagementRepository.findFirstByExtendsEngagementIdAndStatusNot(10L, EngagementStatus.CANCELED))
+            .thenReturn(Optional.of(new Engagement()));
+
+        assertThatThrownBy(() -> service.create(new CreateEngagementRequest(1L, 5L, (short) 2025, null, null, 10L), "fd"))
+            .hasMessageContaining("already has an extension");
+    }
+
+    @Test
+    void ordinaryService_cannotExtendAnything() {
+        clientAndServiceExist();
+
+        assertThatThrownBy(() -> service.create(new CreateEngagementRequest(1L, 1L, (short) 2025, null, null, 10L), "fd"))
+            .hasMessageContaining("Only extension services");
+    }
+
+    @Test
+    void filingTheExtension_extendsTheReturn_andRejectionUndoesIt() {
+        Engagement ret = engagement(EngagementStatus.IN_PREP);
+        ret.setId(10L);
+        ret.setDueDate(LocalDate.of(2026, 4, 15));
+        Engagement ext = engagement(EngagementStatus.READY_TO_FILE);
+        ext.setId(11L);
+        ext.setService(service("4868", "IND", 5));
+        ext.setExtendsEngagement(ret);
+        when(engagementRepository.findById(11L)).thenReturn(Optional.of(ext));
+
+        service.changeStatus(11L, EngagementStatus.FILED, null, "preparer@taxprep.test");
+
+        assertThat(ret.isExtensionFiled()).isTrue();
+        assertThat(ret.getDueDate()).isEqualTo(LocalDate.of(2026, 10, 15));
+        ArgumentCaptor<EngagementStatusChange> notes = ArgumentCaptor.forClass(EngagementStatusChange.class);
+        verify(historyRepository, org.mockito.Mockito.atLeast(2)).save(notes.capture());
+        assertThat(notes.getAllValues()).anySatisfy(n -> {
+            assertThat(n.getEngagementId()).isEqualTo(10L);
+            assertThat(n.getNote()).contains("Extension filed (4868, engagement 11); due 2026-10-15");
+        });
+
+        service.changeStatus(11L, EngagementStatus.REJECTED, null, "preparer@taxprep.test");
+
+        assertThat(ret.isExtensionFiled()).isFalse();
+        assertThat(ret.getDueDate()).isEqualTo(LocalDate.of(2026, 4, 15));
+    }
+
+    @Test
+    void manualExtensionSwitch_afterTheOriginalDeadline_throws409() {
+        Engagement late = engagement(EngagementStatus.IN_PREP);
+        late.setTaxYear((short) 2024);
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(late));
+
+        assertThatThrownBy(() -> service.setExtension(10L, true)).hasMessageContaining("Too late");
+        assertThat(service.setExtension(10L, false).extensionFiled()).isFalse();   // turning it off is always allowed
+    }
+
+    @Test
+    void getById_showsTheLinkedExtension() {
+        Engagement ret = engagement(EngagementStatus.IN_PREP);
+        Engagement ext = engagement(EngagementStatus.FILED);
+        ext.setId(11L);
+        ext.setService(service("4868", "IND", 5));
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(ret));
+        when(engagementRepository.findFirstByExtendsEngagementIdAndStatusNot(10L, EngagementStatus.CANCELED)).thenReturn(Optional.of(ext));
+
+        EngagementResponse r = service.getById(10L);
+
+        assertThat(r.extensionEngagementId()).isEqualTo(11L);
+        assertThat(r.extensionLabel()).isEqualTo("4868 · FILED");
+        assertThat(r.originalDueDate()).isEqualTo(LocalDate.of(2026, 4, 15));
+    }
 }

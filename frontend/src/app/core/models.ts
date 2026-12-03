@@ -31,7 +31,21 @@ export interface Engagement {
   signedAt: string | null;
   filedAt: string | null;
   createdAt: string;
+  /** Deadline without any extension. */
+  originalDueDate: string | null;
+  /** For a Form 4868 / 7004 engagement: the return it extends. */
+  extendsEngagementId: number | null;
+  extendsLabel: string | null;
+  /** For a return: its extension engagement, if any (only on the single-engagement response). */
+  extensionEngagementId: number | null;
+  extensionLabel: string | null;
 }
+
+/** Extension services and the returns each can extend (mirrors the server rule). */
+export const EXTENSION_FOR: Record<string, string[]> = {
+  '4868': ['1040', '1040-SC'],
+  '7004': ['1120', '1120-S', '1065'],
+};
 
 export type ClientType = 'INDIVIDUAL' | 'BUSINESS';
 

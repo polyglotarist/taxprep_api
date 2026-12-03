@@ -51,4 +51,9 @@ public class Engagement extends BaseEntity {
     private Instant signedAt;
 
     private Instant filedAt;
+
+    /** For an extension engagement (Form 4868 / 7004): the return it extends. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "extends_engagement_id")
+    private Engagement extendsEngagement;
 }
