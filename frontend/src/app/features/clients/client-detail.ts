@@ -11,12 +11,13 @@ import { forkJoin } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { ClientApi } from '../../core/client-api';
 import { EngagementApi } from '../../core/engagement-api';
-import { Client, Engagement } from '../../core/models';
+import { Appointment, Client, Engagement } from '../../core/models';
 import { Notify } from '../../shared/notify';
 import { StatusChip } from '../../shared/status-chip';
 import { ClientFormDialog } from './client-form-dialog';
 import { NewEngagementDialog } from './new-engagement-dialog';
 import { PortalAccessDialog } from './portal-access-dialog';
+import { BookDialog } from '../appointments/book-dialog';
 
 const FILING: Record<string, string> = {
   SINGLE: 'Single', MARRIED_FILING_JOINTLY: 'Married filing jointly', MARRIED_FILING_SEPARATELY: 'Married filing separately',
@@ -37,6 +38,7 @@ const FILING: Record<string, string> = {
           <h1>{{ c.displayName }}</h1>
           @if (canEdit() && !c.anonymised) {
             <button mat-stroked-button (click)="edit(c)" data-testid="edit-client"><mat-icon>edit</mat-icon>Edit</button>
+            <button mat-stroked-button (click)="bookAppointment(c)" data-testid="client-book"><mat-icon>event_available</mat-icon>Book appointment</button>
             <button mat-flat-button (click)="newEngagement(c)" data-testid="new-engagement"><mat-icon>add</mat-icon>New engagement</button>
           }
         </div>
@@ -165,6 +167,11 @@ export class ClientDetail {
       next: (updated) => { this.client.set(updated); this.notify.ok('Portal access turned off'); },
       error: (e) => this.notify.error(e),
     });
+  }
+
+  protected bookAppointment(c: Client): void {
+    this.dialog.open(BookDialog, { data: { client: c } }).afterClosed()
+      .subscribe((a?: Appointment) => a && this.notify.ok('Appointment booked'));
   }
 
   protected open(e: Engagement): void {

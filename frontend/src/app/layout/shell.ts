@@ -25,6 +25,7 @@ const NAV: NavItem[] = [
   { label: 'Engagement board', icon: 'view_kanban', link: '/board', roles: STAFF },
   { label: 'Clients', icon: 'groups', link: '/clients', roles: STAFF },
   { label: 'Messages', icon: 'forum', link: '/messages', roles: STAFF },
+  { label: 'Appointments', icon: 'event', link: '/appointments', roles: STAFF },
   { label: 'Review queue', icon: 'fact_check', link: '/reviews', roles: ['ADMIN', 'REVIEWER', 'PREPARER'] },
   { label: 'Staff', icon: 'badge', link: '/staff', roles: ['ADMIN', 'FRONT_DESK'] },
   { label: 'My tax returns', icon: 'folder_shared', link: '/portal', roles: ['CLIENT'] },
