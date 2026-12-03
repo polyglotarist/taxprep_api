@@ -12,6 +12,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,7 +32,7 @@ class ClientRepositoryIT {
 
     @Test
     void search_withoutFilters_returnsAll() {
-        assertThat(clientRepository.search(null, null, PageRequest.of(0, 10))).hasSize(2);
+        assertThat(clientRepository.search("", null, PageRequest.of(0, 10))).hasSize(2);
     }
 
     @Test
@@ -42,7 +43,7 @@ class ClientRepositoryIT {
 
     @Test
     void search_byTypeOnly() {
-        assertThat(clientRepository.search(null, ClientType.INDIVIDUAL, PageRequest.of(0, 10)))
+        assertThat(clientRepository.search("", ClientType.INDIVIDUAL, PageRequest.of(0, 10)))
                 .extracting(Client::getFirstName).containsExactly("Maria");
     }
 
@@ -54,6 +55,13 @@ class ClientRepositoryIT {
     @Test
     void existsByEmailIgnoreCase() {
         assertThat(clientRepository.existsByEmailIgnoreCase("MARIA@example.com")).isTrue();
+    }
+
+    @Test
+    void search_withoutQueryButSorted_works() {
+        // Regression: a null query plus a sort made PostgreSQL fail with "function lower(bytea) does not exist".
+        assertThat(clientRepository.search("", null, PageRequest.of(0, 10, Sort.by("lastName"))))
+                .extracting(Client::getLastName).containsExactly("Lopez", "Patel");
     }
 
     private static Client client(ClientType type, String first, String last, String business, String email) {

@@ -45,7 +45,7 @@ public class ClientServiceImpl implements ClientService {
 
     @Override
     public Page<ClientResponse> search(String query, ClientType type, Pageable pageable) {
-        String q = (query == null || query.isBlank()) ? null : query.trim();
+        String q = query == null ? "" : query.trim();
         return clientRepository.search(q, type, pageable).map(clientMapper::toResponse);
     }
 
