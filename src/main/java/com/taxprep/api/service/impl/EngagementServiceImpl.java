@@ -23,6 +23,7 @@ import com.taxprep.api.repository.TaxServiceRepository;
 import com.taxprep.api.service.DocumentService;
 import com.taxprep.api.service.DueDateCalculator;
 import com.taxprep.api.service.EngagementService;
+import com.taxprep.api.service.StaffService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -53,6 +54,7 @@ public class EngagementServiceImpl implements EngagementService {
     private final EngagementDocumentRepository documentRepository;
     private final DocumentService documentService;
     private final DueDateCalculator dueDates;
+    private final StaffService staffService;
     private final EngagementMapper mapper;
     private final Clock clock;
 
@@ -149,6 +151,9 @@ public class EngagementServiceImpl implements EngagementService {
         if (engagement.getStatus().isClosedForFiling()) {
             throw new BusinessRuleException("Engagement " + id + " is " + engagement.getStatus());
         }
+        if (engagement.getPreparer() != null && engagement.getPreparer().getId().equals(preparerId)) {
+            return mapper.toResponse(engagement);
+        }
         engagement.setPreparer(findPreparer(preparerId));
         log.info("Engagement {} assigned to user {}", id, preparerId);
         return mapper.toResponse(engagement);
@@ -190,12 +195,11 @@ public class EngagementServiceImpl implements EngagementService {
         historyRepository.save(change);
     }
 
+    /** The user must be an enabled preparer with room for one more open return. */
     private AppUser findPreparer(Long userId) {
         AppUser user = userRepository.findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException("User", userId));
-        if (user.getRole() != Role.PREPARER || !user.isEnabled()) {
-            throw new BusinessRuleException("User " + userId + " is not an active preparer");
-        }
+        staffService.checkCanTakeMore(user, 1);
         return user;
     }
 

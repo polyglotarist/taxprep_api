@@ -17,6 +17,7 @@ public interface EngagementMapper {
     @Mapping(target = "serviceName", source = "service.name")
     @Mapping(target = "preparerId", source = "preparer.id")
     @Mapping(target = "preparerEmail", source = "preparer.email")
+    @Mapping(target = "preparerName", expression = "java(engagement.getPreparer() == null ? null : engagement.getPreparer().displayName())")
     @Mapping(target = "allowedNextStatuses", expression = "java(engagement.getStatus().next())")
     EngagementResponse toResponse(Engagement engagement);
 
