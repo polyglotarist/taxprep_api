@@ -154,6 +154,39 @@ class PortalIT {
     }
 
     @Test
+    void clientsBookAndCancelOnlyTheirOwnAppointments() throws Exception {
+        mockMvc.perform(patch("/api/v1/engagements/" + aliceEngagement + "/preparer").with(FRONT_DESK)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"preparerId\":2}")).andExpect(status().isOk());
+        java.time.LocalDate day = java.time.LocalDate.now(java.time.ZoneId.of("America/New_York")).plusDays(1);
+        while (day.getDayOfWeek().getValue() > 5) {
+            day = day.plusDays(1);
+        }
+        String slots = mockMvc.perform(get("/api/v1/portal/engagements/" + aliceEngagement + "/slots")
+                .param("date", day.toString()).with(as(aliceLogin)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String start = JsonPath.read(slots, "$[0]");
+
+        String booked = mockMvc.perform(post("/api/v1/portal/engagements/" + aliceEngagement + "/appointments").with(as(aliceLogin))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"startsAt\":\"" + start + "\",\"minutes\":30,\"topic\":\"Questions\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.status").value("BOOKED"))
+            .andReturn().getResponse().getContentAsString();
+        int id = JsonPath.read(booked, "$.id");
+
+        // The slot is gone, Bob can't see or cancel it, and nobody can take it
+        mockMvc.perform(get("/api/v1/portal/engagements/" + aliceEngagement + "/slots").param("date", day.toString()).with(as(aliceLogin)))
+            .andExpect(jsonPath("$[0]").value(org.hamcrest.Matchers.not(start)));
+        mockMvc.perform(get("/api/v1/portal/appointments").with(as(bobLogin))).andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(post("/api/v1/portal/appointments/" + id + "/cancel").with(as(bobLogin))).andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/portal/engagements/" + bobEngagement + "/appointments").with(as(aliceLogin))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"startsAt\":\"" + start + "\",\"minutes\":30,\"topic\":\"x\"}"))
+            .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/v1/portal/appointments/" + id + "/cancel").with(as(aliceLogin)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELED"));
+    }
+
+    @Test
     void turnedOffAccessStopsAnExistingSession() throws Exception {
         long alice = ((Number) JsonPath.read(mockMvc.perform(get("/api/v1/engagements/" + aliceEngagement).with(PREPARER))
             .andReturn().getResponse().getContentAsString(), "$.clientId")).longValue();
