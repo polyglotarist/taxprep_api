@@ -99,6 +99,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         long danielReturn = engagement(daniel, "1040", current, sam, EngagementStatus.IN_PREP, false);
         long gulfReturn = engagement(gulf, "1065", current, sam, EngagementStatus.IN_REVIEW, false);
         engagement(hughes, "AUDIT", last, jordan, EngagementStatus.AWAITING_DOCS, false);
+        engagement(maria, "PLAN", current, sam, EngagementStatus.LETTER_SENT, false);
 
         // Last season, finished
         long bakeryReturn = engagement(bakery, "1120-S", last, jordan, EngagementStatus.FILED, true);
@@ -115,6 +116,10 @@ public class DemoDataSeeder implements CommandLineRunner {
         invoiceService.addLine(invoiceService.create(new CreateInvoiceRequest(mariaReturn, "Returning client")).id(),
             new AddInvoiceLineRequest(LineType.DISCOUNT, "Returning client discount", 1, new BigDecimal("25.00")));
         invoiceService.recordPayment(hughesInvoice, new RecordPaymentRequest(new BigDecimal("275.00"), PaymentMethod.CARD, "4242", null), SEED);
+
+        // Maria Lopez can sign in to the portal as client@taxprep.test (created by DevDataSeeder)
+        userRepository.findByEmail("client@taxprep.test")
+            .ifPresent(login -> clientRepository.findById(maria).orElseThrow().setPortalUser(login));
 
         log.info("Demo data seeded: {} clients", clientRepository.count());
     }
