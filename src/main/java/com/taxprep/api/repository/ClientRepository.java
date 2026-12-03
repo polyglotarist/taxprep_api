@@ -8,9 +8,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Optional;
+
 public interface ClientRepository extends JpaRepository<Client, Long> {
 
     boolean existsByEmailIgnoreCase(String email);
+
+    /** The client whose enabled portal login has this email (the signed-in client). */
+    Optional<Client> findByPortalUserEmailAndPortalUserEnabledTrue(String email);
 
     /**
      * Matches first name, last name, business name or email; type is optional.

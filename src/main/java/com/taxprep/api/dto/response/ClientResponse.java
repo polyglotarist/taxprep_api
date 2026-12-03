@@ -19,5 +19,7 @@ public record ClientResponse(
     FilingStatus filingStatus,
     String maskedTaxId,
     String notes,
-    boolean anonymised) {
+    boolean anonymised,
+    /** Login email of an enabled portal account, or null. */
+    String portalEmail) {
 }

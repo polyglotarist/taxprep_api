@@ -86,6 +86,9 @@ public class ClientServiceImpl implements ClientService {
         client.setTaxIdLast4(null);
         client.setNotes(null);
         client.setAnonymised(true);
+        if (client.getPortalUser() != null) {
+            client.getPortalUser().setEnabled(false);
+        }
         log.info("Client {} anonymised", id);
     }
 

@@ -8,6 +8,7 @@ import com.taxprep.api.enums.ClientType;
 import com.taxprep.api.enums.FilingStatus;
 import com.taxprep.api.exception.BusinessRuleException;
 import com.taxprep.api.service.ClientService;
+import com.taxprep.api.service.PortalAccessService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -40,6 +41,7 @@ class ClientControllerTest {
 
     @Autowired MockMvc mockMvc;
     @MockitoBean ClientService clientService;
+    @MockitoBean PortalAccessService portalAccess;
 
     static final String MARIA = """
         {"clientType":"INDIVIDUAL","firstName":"Maria","lastName":"Lopez","email":"maria@example.com","taxIdLast4":"4321"}
@@ -47,7 +49,7 @@ class ClientControllerTest {
 
     static final ClientResponse MARIA_RESPONSE = new ClientResponse(1L, ClientType.INDIVIDUAL, "Maria Lopez",
             "Maria", "Lopez", null, "maria@example.com", null, null, null, null, null,
-            FilingStatus.SINGLE, "***-**-4321", null, false);
+            FilingStatus.SINGLE, "***-**-4321", null, false, null);
 
     @Test
     void create_returns201WithLocationAndMaskedTaxId() throws Exception {
@@ -135,5 +137,37 @@ class ClientControllerTest {
         mockMvc.perform(delete("/api/v1/clients/1"))
                 .andExpect(status().isNoContent());
         verify(clientService).anonymise(1L);
+    }
+
+    @Test
+    void grantPortalAccess_withWeakPassword_returns400() throws Exception {
+        mockMvc.perform(post("/api/v1/clients/1/portal-access").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"maria@example.com","password":"password"}
+                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.password").value("must contain a letter and a digit"));
+    }
+
+    @Test
+    void grantPortalAccess_returns200() throws Exception {
+        when(portalAccess.grant(eq(1L), any())).thenReturn(MARIA_RESPONSE);
+
+        mockMvc.perform(post("/api/v1/clients/1/portal-access").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email":"maria@example.com","password":"Welcome2026"}
+                """))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(roles = "PREPARER")
+    void revokePortalAccess_asPreparer_returns403() throws Exception {
+        mockMvc.perform(delete("/api/v1/clients/1/portal-access")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void revokePortalAccess_returns200() throws Exception {
+        when(portalAccess.revoke(1L)).thenReturn(MARIA_RESPONSE);
+
+        mockMvc.perform(delete("/api/v1/clients/1/portal-access")).andExpect(status().isOk());
     }
 }

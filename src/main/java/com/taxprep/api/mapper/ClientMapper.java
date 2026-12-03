@@ -14,7 +14,12 @@ public interface ClientMapper {
 
     @Mapping(target = "displayName", expression = "java(client.displayName())")
     @Mapping(target = "maskedTaxId", expression = "java(maskTaxId(client))")
+    @Mapping(target = "portalEmail", expression = "java(portalEmail(client))")
     ClientResponse toResponse(Client client);
+
+    default String portalEmail(Client client) {
+        return client.getPortalUser() != null && client.getPortalUser().isEnabled() ? client.getPortalUser().getEmail() : null;
+    }
 
     Client toEntity(ClientRequest request);
 

@@ -3,6 +3,9 @@ package com.taxprep.api.entity;
 import com.taxprep.api.enums.ClientType;
 import com.taxprep.api.enums.FilingStatus;
 import jakarta.persistence.Column;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -65,6 +68,11 @@ public class Client extends BaseEntity {
 
     @Column(nullable = false)
     private boolean anonymised;
+
+    /** The client's own login for the portal, if staff have given them access. */
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "portal_user_id")
+    private AppUser portalUser;
 
     /** The business name for businesses, otherwise "First Last". */
     public String displayName() {
