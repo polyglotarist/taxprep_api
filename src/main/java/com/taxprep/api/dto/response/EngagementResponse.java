@@ -1,0 +1,29 @@
+package com.taxprep.api.dto.response;
+
+import com.taxprep.api.enums.EngagementStatus;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Set;
+
+public record EngagementResponse(
+    Long id,
+    Long clientId,
+    String clientName,
+    Long serviceId,
+    String serviceCode,
+    String serviceName,
+    Short taxYear,
+    Long preparerId,
+    String preparerEmail,
+    EngagementStatus status,
+    Set<EngagementStatus> allowedNextStatuses,
+    boolean extensionFiled,
+    LocalDate dueDate,
+    BigDecimal quotedFee,
+    String notes,
+    Instant signedAt,
+    Instant filedAt,
+    Instant createdAt) {
+}

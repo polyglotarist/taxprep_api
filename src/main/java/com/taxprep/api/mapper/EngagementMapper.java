@@ -1,0 +1,24 @@
+package com.taxprep.api.mapper;
+
+import com.taxprep.api.dto.response.EngagementResponse;
+import com.taxprep.api.dto.response.StatusChangeResponse;
+import com.taxprep.api.entity.Engagement;
+import com.taxprep.api.entity.EngagementStatusChange;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+
+@Mapper(componentModel = "spring")
+public interface EngagementMapper {
+
+    @Mapping(target = "clientId", source = "client.id")
+    @Mapping(target = "clientName", expression = "java(engagement.getClient().displayName())")
+    @Mapping(target = "serviceId", source = "service.id")
+    @Mapping(target = "serviceCode", source = "service.code")
+    @Mapping(target = "serviceName", source = "service.name")
+    @Mapping(target = "preparerId", source = "preparer.id")
+    @Mapping(target = "preparerEmail", source = "preparer.email")
+    @Mapping(target = "allowedNextStatuses", expression = "java(engagement.getStatus().next())")
+    EngagementResponse toResponse(Engagement engagement);
+
+    StatusChangeResponse toResponse(EngagementStatusChange change);
+}
