@@ -43,7 +43,7 @@ class PortalControllerTest {
 
     static PortalEngagementResponse engagement(EngagementStatus status) {
         return new PortalEngagementResponse(4L, "1040", "Individual Return", (short) 2026, status, null, false,
-            new BigDecimal("275.00"), 3, 1, 2);
+            new BigDecimal("275.00"), 3, 1, 2, 0);
     }
 
     @Test
