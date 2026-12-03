@@ -55,3 +55,12 @@ jobs:
 
       - name: Production build
         run: npx ng build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Build the Docker image (Angular + API)
+        run: docker build -t taxprep:ci .

@@ -1,0 +1,12 @@
+# Build output, editor files and secrets never go into the image
+target/
+.git/
+.idea/
+.github/
+docs/
+*.iml
+.env
+storage-data/
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
