@@ -9,5 +9,7 @@ import java.time.LocalDate;
 public record PortalEngagementResponse(
     Long id, String serviceCode, String serviceName, Short taxYear, EngagementStatus status,
     LocalDate dueDate, boolean extensionFiled, BigDecimal quotedFee,
-    int documentsRequired, int documentsDone) {
+    int documentsRequired, int documentsDone,
+    /** Required documents the client still has to upload (requested, or rejected and needed again). */
+    int documentsNeededFromYou) {
 }

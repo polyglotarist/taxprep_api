@@ -141,7 +141,8 @@ public class PortalServiceImpl implements PortalService {
         ChecklistResponse checklist = documentService.checklist(e.getId());
         return new PortalEngagementResponse(e.getId(), e.getService().getCode(), e.getService().getName(), e.getTaxYear(),
             e.getStatus(), e.getDueDate(), e.isExtensionFiled(), e.getQuotedFee(),
-            checklist.requiredCount(), checklist.requiredDone());
+            checklist.requiredCount(), checklist.requiredDone(),
+            (int) checklist.items().stream().filter(d -> d.required() && d.status().acceptsUpload()).count());
     }
 
     private static PortalDocumentResponse toPortal(DocumentResponse d) {

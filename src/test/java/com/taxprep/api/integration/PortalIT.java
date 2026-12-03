@@ -111,6 +111,10 @@ class PortalIT {
                 .file(new MockMultipartFile("file", "w2.pdf", null, "%PDF-1.4 W-2".getBytes())))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("RECEIVED"));
+        mockMvc.perform(get("/api/v1/portal/engagements").with(as(aliceLogin)))
+            .andExpect(jsonPath("$[0].documentsRequired").value(3))
+            .andExpect(jsonPath("$[0].documentsDone").value(0))
+            .andExpect(jsonPath("$[0].documentsNeededFromYou").value(2));
 
         String invoice = mockMvc.perform(post("/api/v1/invoices").with(FRONT_DESK)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"engagementId\":" + aliceEngagement + "}"))
