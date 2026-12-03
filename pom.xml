@@ -145,6 +145,13 @@
 			<version>${rest-assured.version}</version>
 			<scope>test</scope>
 		</dependency>
+		<!-- REST Assured 7 made JSON support optional: GPath for response bodies -->
+		<dependency>
+			<groupId>io.rest-assured</groupId>
+			<artifactId>json-path-gpath</artifactId>
+			<version>${rest-assured.version}</version>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 
 	<build>
