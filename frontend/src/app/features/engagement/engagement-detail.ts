@@ -4,7 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
@@ -17,12 +19,14 @@ import { Staff, staffLabel } from '../../core/models';
 import { DocumentApi } from '../../core/document-api';
 import { EngagementApi } from '../../core/engagement-api';
 import { InvoiceApi } from '../../core/invoice-api';
-import { Checklist, Engagement, EngagementStatus, Invoice, STATUS_LABELS, StatusChange } from '../../core/models';
+import { ReviewApi } from '../../core/review-api';
+import { Checklist, Engagement, EngagementStatus, Invoice, ReviewRound, STATUS_LABELS, StatusChange } from '../../core/models';
 import { Notify } from '../../shared/notify';
 import { StatusChip } from '../../shared/status-chip';
 import { DocumentsPanel } from './documents-panel';
 import { HistoryPanel } from './history-panel';
 import { InvoicePanel } from './invoice-panel';
+import { ReviewsPanel } from './reviews-panel';
 import { StatusDialog, StatusDialogData } from './status-dialog';
 
 interface Detail {
@@ -30,6 +34,7 @@ interface Detail {
   checklist: Checklist;
   history: StatusChange[];
   invoice: Invoice | null;
+  reviews: ReviewRound[];
 }
 
 /** Moves that send work backwards or stop it get a quieter button. */
@@ -38,7 +43,7 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
 @Component({
   selector: 'app-engagement-detail',
   imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink, MatCardModule, MatButtonModule, MatIconModule, MatTabsModule,
-    MatSelectModule, MatSlideToggleModule, MatProgressBarModule, StatusChip, DocumentsPanel, InvoicePanel, HistoryPanel],
+    MatSelectModule, MatSlideToggleModule, MatProgressBarModule, StatusChip, DocumentsPanel, InvoicePanel, HistoryPanel, ReviewsPanel, MatFormFieldModule, MatInputModule],
   template: `
     <div class="page">
       @if (!detail() && !error()) { <mat-progress-bar mode="indeterminate" /> }
@@ -77,10 +82,39 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
           }
         </mat-card>
 
-        @if (d.engagement.allowedNextStatuses.length) {
+        @if (returned(); as r) {
+          <div class="sent-back" data-testid="sent-back">
+            <mat-icon>undo</mat-icon>
+            <div><strong>Sent back by {{ r.reviewedBy }}</strong> in review round {{ r.round }}
+              <p>{{ r.comments }}</p></div>
+          </div>
+        }
+
+        @if (openRound(); as r) {
+          <div class="review-box">
+            <div><strong>Review round {{ r.round }}</strong> · submitted by {{ r.submittedBy }}</div>
+            @if (canReview() && r.submittedBy !== me()) {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full">
+                <mat-label>Comments for the preparer (required to send back)</mat-label>
+                <textarea matInput rows="3" maxlength="2000" [(ngModel)]="reviewComments" data-testid="review-comments"></textarea>
+              </mat-form-field>
+              <div class="review-actions">
+                <button mat-flat-button (click)="approve(d.engagement)" data-testid="approve"><mat-icon>check</mat-icon>Approve</button>
+                <button mat-stroked-button [disabled]="!reviewComments.trim()" (click)="sendBack(d.engagement)" data-testid="send-back">
+                  <mat-icon>undo</mat-icon>Send back</button>
+              </div>
+            } @else if (canReview()) {
+              <p class="muted">You submitted this return, so another reviewer has to check it.</p>
+            } @else {
+              <p class="muted">Waiting for a reviewer.</p>
+            }
+          </div>
+        }
+
+        @if (moves(d.engagement).length) {
           <div class="moves">
             <span class="muted">Next:</span>
-            @for (s of d.engagement.allowedNextStatuses; track s) {
+            @for (s of moves(d.engagement); track s) {
               @if (isBackward(s)) {
                 <button mat-stroked-button (click)="move(d.engagement, s)" [attr.data-testid]="'move-' + s">{{ labels[s] }}</button>
               } @else {
@@ -97,6 +131,9 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
           <mat-tab label="Invoice">
             <app-invoice-panel [invoice]="d.invoice" [engagementId]="d.engagement.id" [quotedFee]="d.engagement.quotedFee"
                                [open]="d.engagement.status !== 'CANCELED'" (changed)="reload()" />
+          </mat-tab>
+          <mat-tab [label]="'Reviews (' + d.reviews.length + ')'">
+            <app-reviews-panel [rounds]="d.reviews" />
           </mat-tab>
           <mat-tab [label]="'History (' + d.history.length + ')'">
             <app-history-panel [history]="d.history" />
@@ -115,6 +152,12 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
     .ext { margin-left: 6px; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--mat-sys-tertiary-container); }
     .moves { display: flex; gap: 8px; align-items: center; margin: 16px 0; flex-wrap: wrap; }
     .tabs { margin-top: 8px; }
+    .review-box { margin: 16px 0; padding: 16px; border-radius: 12px; background: var(--mat-sys-primary-container); }
+    .review-box .full { width: 100%; margin-top: 12px; }
+    .review-actions { display: flex; gap: 8px; margin-top: 8px; }
+    .sent-back { display: flex; gap: 12px; margin: 16px 0; padding: 12px 16px; border-radius: 12px;
+                 background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
+    .sent-back p { margin: 4px 0 0; white-space: pre-wrap; }
     .error { color: var(--mat-sys-error); }
   `,
 })
@@ -122,6 +165,7 @@ export class EngagementDetail {
   private readonly engagements = inject(EngagementApi);
   private readonly documents = inject(DocumentApi);
   private readonly invoices = inject(InvoiceApi);
+  private readonly reviewApi = inject(ReviewApi);
   private readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   private readonly notify = inject(Notify);
@@ -142,6 +186,20 @@ export class EngagementDetail {
     return status !== undefined && !['FILED', 'ACCEPTED', 'CANCELED'].includes(status);
   });
   protected readonly canAssign = computed(() => this.auth.hasAnyRole('ADMIN', 'FRONT_DESK'));
+  protected readonly canReview = computed(() => this.auth.hasAnyRole('ADMIN', 'REVIEWER'));
+  protected readonly me = computed(() => this.auth.user()?.email ?? '');
+  /** The round waiting for a decision, if the return is in review. */
+  protected readonly openRound = computed(() => {
+    const d = this.detail();
+    return d?.engagement.status === 'IN_REVIEW' ? d.reviews.find((r) => r.decision === null) ?? null : null;
+  });
+  /** The reviewer's comments when the latest round sent the return back and it is in preparation again. */
+  protected readonly returned = computed(() => {
+    const d = this.detail();
+    const last = d?.reviews.at(-1);
+    return d?.engagement.status === 'IN_PREP' && last?.decision === 'RETURNED' ? last : null;
+  });
+  protected reviewComments = '';
   protected readonly canExtend = computed(() => this.auth.hasAnyRole('ADMIN', 'PREPARER'));
 
   constructor() {
@@ -160,6 +218,7 @@ export class EngagementDetail {
       invoice: this.invoices.list({ engagementId: id }).pipe(
         map((page) => page.content.find((i) => i.status !== 'VOID') ?? null),
       ),
+      reviews: this.reviewApi.rounds(id),
     }).subscribe({
       next: (d) => { this.detail.set(d); this.error.set(null); },
       error: (e) => this.error.set(e.status === 404 ? 'This engagement does not exist.' : 'Could not load the engagement.'),
@@ -167,6 +226,25 @@ export class EngagementDetail {
     if (this.canAssign()) {
       this.catalog.preparers().subscribe((list) => this.preparers.set(list));
     }
+  }
+
+  /** In review, only cancel is a plain move; approving and sending back go through the review box. */
+  protected moves(e: Engagement): EngagementStatus[] {
+    return e.status === 'IN_REVIEW' ? e.allowedNextStatuses.filter((s) => s === 'CANCELED') : e.allowedNextStatuses;
+  }
+
+  protected approve(e: Engagement): void {
+    this.reviewApi.approve(e.id, this.reviewComments.trim() || null).subscribe({
+      next: () => { this.reviewComments = ''; this.notify.ok('Approved: ready to file'); this.reload(); },
+      error: (err) => this.notify.error(err),
+    });
+  }
+
+  protected sendBack(e: Engagement): void {
+    this.reviewApi.sendBack(e.id, this.reviewComments.trim()).subscribe({
+      next: () => { this.reviewComments = ''; this.notify.ok('Sent back to the preparer'); this.reload(); },
+      error: (err) => this.notify.error(err),
+    });
   }
 
   protected isBackward(s: EngagementStatus): boolean {

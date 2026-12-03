@@ -21,6 +21,7 @@ import com.taxprep.api.repository.TaxServiceRepository;
 import com.taxprep.api.service.ClientService;
 import com.taxprep.api.service.EngagementService;
 import com.taxprep.api.service.InvoiceService;
+import com.taxprep.api.service.ReviewService;
 import com.taxprep.api.storage.FileStorage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -64,6 +65,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final ClientService clientService;
     private final EngagementService engagementService;
     private final InvoiceService invoiceService;
+    private final ReviewService reviewService;
     private final FileStorage storage;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
@@ -178,7 +180,11 @@ public class DemoDataSeeder implements CommandLineRunner {
             if (next == EngagementStatus.IN_PREP) {
                 collectAll(id);
             }
-            engagementService.changeStatus(id, next, null, SEED);
+            if (next == EngagementStatus.READY_TO_FILE) {
+                reviewService.approve(id, "Looks good", "reviewer@taxprep.test");
+            } else {
+                engagementService.changeStatus(id, next, null, SEED);
+            }
             if (next == target) {
                 break;
             }

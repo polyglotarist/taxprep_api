@@ -157,7 +157,7 @@ This app follows the step-by-step structure of [LuxStay HMS](https://github.com/
 - [x] Step 11 – Billing: invoices and payments
 - [x] Step 12 – Documents and intake *(LuxStay: Front desk)*
 - [x] Step 13 – Staff and assignment
-- [ ] Step 14 – Review workflow *(LuxStay: Housekeeping)*
+- [x] Step 14 – Review workflow *(LuxStay: Housekeeping)*
 - [ ] Step 15 – Messages and appointments *(LuxStay: Dining)*
 - [x] Step 25 – Angular front end: staff app and client portal *(built after Step 12 so the demo is clickable early)*
 - [x] Step 16 – End-to-end tests

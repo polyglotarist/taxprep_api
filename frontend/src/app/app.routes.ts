@@ -25,6 +25,12 @@ export const routes: Routes = [
         title: 'Clients · TaxPrep',
       },
       {
+        path: 'reviews',
+        canActivate: [roleGuard(...STAFF)],
+        loadComponent: () => import('./features/reviews/review-queue').then((m) => m.ReviewQueue),
+        title: 'Review queue · TaxPrep',
+      },
+      {
         path: 'staff',
         canActivate: [roleGuard('ADMIN', 'FRONT_DESK')],
         loadComponent: () => import('./features/staff/staff-list').then((m) => m.StaffList),

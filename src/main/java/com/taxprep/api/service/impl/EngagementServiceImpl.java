@@ -7,6 +7,7 @@ import com.taxprep.api.entity.AppUser;
 import com.taxprep.api.entity.Client;
 import com.taxprep.api.entity.Engagement;
 import com.taxprep.api.entity.EngagementStatusChange;
+import com.taxprep.api.entity.ReviewRound;
 import com.taxprep.api.entity.TaxService;
 import com.taxprep.api.enums.DocumentStatus;
 import com.taxprep.api.enums.EngagementStatus;
@@ -19,6 +20,7 @@ import com.taxprep.api.repository.ClientRepository;
 import com.taxprep.api.repository.EngagementDocumentRepository;
 import com.taxprep.api.repository.EngagementRepository;
 import com.taxprep.api.repository.EngagementStatusChangeRepository;
+import com.taxprep.api.repository.ReviewRoundRepository;
 import com.taxprep.api.repository.TaxServiceRepository;
 import com.taxprep.api.service.DocumentService;
 import com.taxprep.api.service.DueDateCalculator;
@@ -55,6 +57,7 @@ public class EngagementServiceImpl implements EngagementService {
     private final DocumentService documentService;
     private final DueDateCalculator dueDates;
     private final StaffService staffService;
+    private final ReviewRoundRepository reviewRoundRepository;
     private final EngagementMapper mapper;
     private final Clock clock;
 
@@ -117,6 +120,25 @@ public class EngagementServiceImpl implements EngagementService {
     @Transactional
     public EngagementResponse changeStatus(Long id, EngagementStatus target, String note, String actor) {
         Engagement engagement = find(id);
+        if (engagement.getStatus() == EngagementStatus.IN_REVIEW && target != EngagementStatus.CANCELED) {
+            throw new BusinessRuleException("A return in review leaves review only when a reviewer approves it or sends it back");
+        }
+        return move(engagement, target, note, actor);
+    }
+
+    @Override
+    @Transactional
+    public EngagementResponse completeReview(Long id, EngagementStatus target, String note, String actor) {
+        Engagement engagement = find(id);
+        if (engagement.getStatus() != EngagementStatus.IN_REVIEW
+                || (target != EngagementStatus.READY_TO_FILE && target != EngagementStatus.IN_PREP)) {
+            throw new BusinessRuleException("Engagement " + id + " is not in review");
+        }
+        return move(engagement, target, note, actor);
+    }
+
+    private EngagementResponse move(Engagement engagement, EngagementStatus target, String note, String actor) {
+        Long id = engagement.getId();
         EngagementStatus from = engagement.getStatus();
         if (!from.canMoveTo(target)) {
             throw new BusinessRuleException("Engagement " + id + " cannot move from " + from + " to " + target
@@ -139,9 +161,24 @@ public class EngagementServiceImpl implements EngagementService {
         if (target == EngagementStatus.FILED) {
             engagement.setFiledAt(now);
         }
+        if (target == EngagementStatus.IN_REVIEW) {
+            openReviewRound(engagement, actor, now);
+        }
+        if (from == EngagementStatus.IN_REVIEW && target == EngagementStatus.CANCELED) {
+            reviewRoundRepository.findByEngagementIdAndDecisionIsNull(id).ifPresent(reviewRoundRepository::delete);
+        }
         record(id, from, target, actor, note);
         log.info("Engagement {} {} -> {}", id, from, target);
         return mapper.toResponse(engagement);
+    }
+
+    private void openReviewRound(Engagement engagement, String actor, Instant now) {
+        ReviewRound round = new ReviewRound();
+        round.setEngagement(engagement);
+        round.setRound(reviewRoundRepository.countByEngagementId(engagement.getId()) + 1);
+        round.setSubmittedBy(actor);
+        round.setSubmittedAt(now);
+        reviewRoundRepository.save(round);
     }
 
     @Override
