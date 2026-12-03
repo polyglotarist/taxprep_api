@@ -1,6 +1,8 @@
 package com.taxprep.api.controller;
 
+import com.taxprep.api.dto.request.MessageRequest;
 import com.taxprep.api.dto.request.SignLetterRequest;
+import com.taxprep.api.dto.response.MessageResponse;
 import com.taxprep.api.dto.response.portal.PortalDocumentResponse;
 import com.taxprep.api.dto.response.portal.PortalEngagementResponse;
 import com.taxprep.api.dto.response.portal.PortalInvoiceResponse;
@@ -15,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -84,5 +87,19 @@ public class PortalController {
     @Operation(summary = "My issued and paid invoices")
     public List<PortalInvoiceResponse> invoices(@Parameter(hidden = true) Authentication auth) {
         return portal.invoices(auth.getName());
+    }
+
+    @GetMapping("/engagements/{id}/messages")
+    @Operation(summary = "My conversation with the firm about this return; marks their messages read")
+    public List<MessageResponse> messages(@PathVariable Long id, @Parameter(hidden = true) Authentication auth) {
+        return portal.messages(auth.getName(), id);
+    }
+
+    @PostMapping("/engagements/{id}/messages")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Write to the firm about this return")
+    public MessageResponse sendMessage(@PathVariable Long id, @Valid @RequestBody MessageRequest request,
+                                       @Parameter(hidden = true) Authentication auth) {
+        return portal.sendMessage(auth.getName(), id, request.body());
     }
 }

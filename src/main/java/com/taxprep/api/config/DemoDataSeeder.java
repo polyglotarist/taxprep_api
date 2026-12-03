@@ -22,6 +22,8 @@ import com.taxprep.api.service.ClientService;
 import com.taxprep.api.service.EngagementService;
 import com.taxprep.api.service.InvoiceService;
 import com.taxprep.api.service.ReviewService;
+import com.taxprep.api.service.MessageService;
+import com.taxprep.api.repository.EngagementRepository;
 import com.taxprep.api.storage.FileStorage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -66,6 +68,8 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final EngagementService engagementService;
     private final InvoiceService invoiceService;
     private final ReviewService reviewService;
+    private final MessageService messageService;
+    private final EngagementRepository engagementRepository;
     private final FileStorage storage;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
@@ -118,6 +122,16 @@ public class DemoDataSeeder implements CommandLineRunner {
         invoiceService.addLine(invoiceService.create(new CreateInvoiceRequest(mariaReturn, "Returning client")).id(),
             new AddInvoiceLineRequest(LineType.DISCOUNT, "Returning client discount", 1, new BigDecimal("25.00")));
         invoiceService.recordPayment(hughesInvoice, new RecordPaymentRequest(new BigDecimal("275.00"), PaymentMethod.CARD, "4242", null), SEED);
+
+        // Conversations: Maria's question is waiting for the firm; Dental office asked about extensions
+        messageService.staffSend(mariaReturn, "Hi Maria, thanks for the W-2. We still need a copy of your photo ID "
+            + "(front and back) before we can start.", "preparer@taxprep.test");
+        messageService.clientSend(mariaReturn, "Thanks Sam! I'll upload it tonight. Do you also need the 1098 from "
+            + "our new mortgage?", "client@taxprep.test", "Maria Lopez");
+        long patelReturn = engagementRepository.search(null, patel, null, null, org.springframework.data.domain.Pageable.unpaged())
+            .getContent().getFirst().getId();
+        messageService.clientSend(patelReturn, "Our books for December won't be closed until mid-February. "
+            + "Should we file an extension?", "office@pateldental.example", "Patel Dental PLLC");
 
         // Maria Lopez can sign in to the portal as client@taxprep.test (created by DevDataSeeder)
         userRepository.findByEmail("client@taxprep.test")
