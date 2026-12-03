@@ -8,6 +8,7 @@ import com.taxprep.api.entity.Client;
 import com.taxprep.api.entity.Engagement;
 import com.taxprep.api.entity.EngagementStatusChange;
 import com.taxprep.api.entity.TaxService;
+import com.taxprep.api.enums.DocumentStatus;
 import com.taxprep.api.enums.EngagementStatus;
 import com.taxprep.api.enums.Role;
 import com.taxprep.api.exception.BusinessRuleException;
@@ -15,9 +16,11 @@ import com.taxprep.api.exception.ResourceNotFoundException;
 import com.taxprep.api.mapper.EngagementMapper;
 import com.taxprep.api.repository.AppUserRepository;
 import com.taxprep.api.repository.ClientRepository;
+import com.taxprep.api.repository.EngagementDocumentRepository;
 import com.taxprep.api.repository.EngagementRepository;
 import com.taxprep.api.repository.EngagementStatusChangeRepository;
 import com.taxprep.api.repository.TaxServiceRepository;
+import com.taxprep.api.service.DocumentService;
 import com.taxprep.api.service.DueDateCalculator;
 import com.taxprep.api.service.EngagementService;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.Year;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -38,11 +43,15 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class EngagementServiceImpl implements EngagementService {
 
+    private static final Set<DocumentStatus> DONE = EnumSet.of(DocumentStatus.ACCEPTED, DocumentStatus.WAIVED);
+
     private final EngagementRepository engagementRepository;
     private final EngagementStatusChangeRepository historyRepository;
     private final ClientRepository clientRepository;
     private final TaxServiceRepository serviceRepository;
     private final AppUserRepository userRepository;
+    private final EngagementDocumentRepository documentRepository;
+    private final DocumentService documentService;
     private final DueDateCalculator dueDates;
     private final EngagementMapper mapper;
     private final Clock clock;
@@ -85,6 +94,7 @@ public class EngagementServiceImpl implements EngagementService {
 
         Engagement saved = engagementRepository.save(engagement);
         record(saved.getId(), null, EngagementStatus.DRAFT, actor, "Engagement opened");
+        documentService.createChecklist(saved);
         log.info("Engagement {} created: client {}, {} {}", saved.getId(), client.getId(), service.getCode(),
             request.taxYear());
         return mapper.toResponse(saved);
@@ -112,6 +122,12 @@ public class EngagementServiceImpl implements EngagementService {
         }
         if (target == EngagementStatus.IN_PREP && engagement.getPreparer() == null) {
             throw new BusinessRuleException("Assign a preparer before starting preparation");
+        }
+        if (from == EngagementStatus.AWAITING_DOCS && target == EngagementStatus.IN_PREP) {
+            long open = documentRepository.countOpenRequired(id, DONE);
+            if (open > 0) {
+                throw new BusinessRuleException(open + " required document(s) are not accepted or waived yet");
+            }
         }
         engagement.setStatus(target);
         Instant now = clock.instant();

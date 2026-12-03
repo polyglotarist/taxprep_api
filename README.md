@@ -137,7 +137,7 @@ This app follows the step-by-step structure of [LuxStay HMS](https://github.com/
 - [x] Step 9 – Clients *(LuxStay: Guests)*
 - [x] Step 10 – Engagements *(LuxStay: Reservations)*
 - [x] Step 11 – Billing: invoices and payments
-- [ ] Step 12 – Documents and intake *(LuxStay: Front desk)*
+- [x] Step 12 – Documents and intake *(LuxStay: Front desk)*
 - [ ] Step 13 – Staff and assignment
 - [ ] Step 14 – Review workflow *(LuxStay: Housekeeping)*
 - [ ] Step 15 – Messages and appointments *(LuxStay: Dining)*
