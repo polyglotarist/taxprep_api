@@ -55,7 +55,7 @@ TaxPrep gives the firm one place to run the work and gives clients a portal to u
 | API docs | Swagger UI via springdoc-openapi 3 |
 | Mapping | MapStruct + Lombok |
 | Security | Spring Security with JWT (OAuth2 Resource Server) |
-| Front end | Angular (planned) |
+| Front end | Angular 22, Angular Material, Vitest |
 | Testing | JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, JaCoCo (≥ 80% coverage) |
 | Containers | Docker, Docker Compose |
 | CI | GitHub Actions |
@@ -80,6 +80,17 @@ cp .env.example .env              # then set POSTGRES_PASSWORD
 docker compose up -d postgres     # start PostgreSQL 16 on port 5435
 ./mvnw spring-boot:run            # Flyway creates and seeds the tables; app on :8082
 ```
+
+### Front end (Angular)
+
+```bash
+cd frontend
+nvm use                 # Node 24 from frontend/.nvmrc (Angular 22 needs Node >= 22.22)
+npm install
+npx ng serve            # http://localhost:4200, /api calls are proxied to :8082
+```
+
+Sign in with `admin@taxprep.test`, `preparer@taxprep.test`, `preparer2@taxprep.test`, `reviewer@taxprep.test` or `front_desk@taxprep.test`, password `Admin123!`. The local profile seeds made-up clients and engagements on first start (`APP_DEMO_DATA=false` to turn it off).
 
 Ports 5435 and 8082 are used so TaxPrep can run next to LuxStay (5432/8080), Tabs (5433) and Gulfshore (5434/8081).
 

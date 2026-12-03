@@ -1,0 +1,212 @@
+package com.taxprep.api.config;
+
+import com.taxprep.api.dto.request.AddInvoiceLineRequest;
+import com.taxprep.api.dto.request.ClientRequest;
+import com.taxprep.api.dto.request.CreateEngagementRequest;
+import com.taxprep.api.dto.request.CreateInvoiceRequest;
+import com.taxprep.api.dto.request.RecordPaymentRequest;
+import com.taxprep.api.entity.AppUser;
+import com.taxprep.api.entity.EngagementDocument;
+import com.taxprep.api.enums.ClientType;
+import com.taxprep.api.enums.DocumentStatus;
+import com.taxprep.api.enums.EngagementStatus;
+import com.taxprep.api.enums.FilingStatus;
+import com.taxprep.api.enums.LineType;
+import com.taxprep.api.enums.PaymentMethod;
+import com.taxprep.api.enums.Role;
+import com.taxprep.api.repository.AppUserRepository;
+import com.taxprep.api.repository.ClientRepository;
+import com.taxprep.api.repository.EngagementDocumentRepository;
+import com.taxprep.api.repository.TaxServiceRepository;
+import com.taxprep.api.service.ClientService;
+import com.taxprep.api.service.EngagementService;
+import com.taxprep.api.service.InvoiceService;
+import com.taxprep.api.storage.FileStorage;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.List;
+
+/**
+ * Made-up clients, engagements in every stage, documents and invoices, so the app has something to show.
+ * Local profile only, runs once (skipped when any client exists), off in tests (app.demo-data=false).
+ */
+@Slf4j
+@Component
+@Profile("local")
+@Order(2)
+@ConditionalOnProperty(name = "app.demo-data", havingValue = "true", matchIfMissing = true)
+@RequiredArgsConstructor
+public class DemoDataSeeder implements CommandLineRunner {
+
+    private static final String SEED = "demo-seed";
+    private static final byte[] SAMPLE_PDF = """
+        %PDF-1.4
+        % TaxPrep demo document. Not a real tax form.
+        """.getBytes(StandardCharsets.US_ASCII);
+
+    private final ClientRepository clientRepository;
+    private final AppUserRepository userRepository;
+    private final TaxServiceRepository serviceRepository;
+    private final EngagementDocumentRepository documentRepository;
+    private final ClientService clientService;
+    private final EngagementService engagementService;
+    private final InvoiceService invoiceService;
+    private final FileStorage storage;
+    private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
+
+    @Override
+    @Transactional
+    public void run(String... args) throws IOException {
+        if (clientRepository.count() > 0) {
+            return;
+        }
+        long sam = userRepository.findByEmail("preparer@taxprep.test").orElseThrow().getId();
+        long jordan = secondPreparer();
+
+        long maria = individual("Maria", "Lopez", "maria.lopez@example.com", FilingStatus.MARRIED_FILING_JOINTLY, "4321", "Naples");
+        long james = individual("James", "Carter", "james.carter@example.com", FilingStatus.SINGLE, "1188", "Fort Myers");
+        long aisha = individual("Aisha", "Thompson", "aisha.thompson@example.com", FilingStatus.HEAD_OF_HOUSEHOLD, "7702", "Tampa");
+        long daniel = individual("Daniel", "Kim", "daniel.kim@example.com", FilingStatus.SINGLE, "3390", "Sarasota");
+        long hughes = individual("Robert", "Hughes", "robert.hughes@example.com", FilingStatus.MARRIED_FILING_JOINTLY, "2045", "Naples");
+        long patel = business("Dev", "Patel", "Patel Dental PLLC", "office@pateldental.example", "9876");
+        long gulf = business("Rosa", "Alvarez", "Gulf Coast Landscaping LLC", "rosa@gulfcoastlandscaping.example", "5521");
+        long bakery = business("Tom", "Nguyen", "Bayview Bakery Inc", "tom@bayviewbakery.example", "6610");
+
+        int thisYear = clock.instant().atZone(clock.getZone()).getYear();
+        short current = (short) thisYear;
+        short last = (short) (thisYear - 1);
+
+        // Work in progress for the coming filing season
+        engagement(james, "1040", current, null, EngagementStatus.DRAFT, false);
+        engagement(aisha, "1040-SC", current, jordan, EngagementStatus.LETTER_SENT, false);
+        engagement(patel, "1120", current, jordan, EngagementStatus.SIGNED, false);
+        long mariaReturn = engagement(maria, "1040", current, sam, EngagementStatus.AWAITING_DOCS, false);
+        partlyCollected(mariaReturn);
+        long danielReturn = engagement(daniel, "1040", current, sam, EngagementStatus.IN_PREP, false);
+        long gulfReturn = engagement(gulf, "1065", current, sam, EngagementStatus.IN_REVIEW, false);
+        engagement(hughes, "AUDIT", last, jordan, EngagementStatus.AWAITING_DOCS, false);
+
+        // Last season, finished
+        long bakeryReturn = engagement(bakery, "1120-S", last, jordan, EngagementStatus.FILED, true);
+        long hughesReturn = engagement(hughes, "1040", last, sam, EngagementStatus.ACCEPTED, false);
+        long mariaState = engagement(maria, "STATE", last, sam, EngagementStatus.ACCEPTED, false);
+
+        // Invoices: draft with an extra, issued unpaid, partly paid, paid
+        long danielInvoice = invoiceService.create(new CreateInvoiceRequest(danielReturn, null)).id();
+        invoiceService.addLine(danielInvoice, new AddInvoiceLineRequest(LineType.EXTRA, "Schedule E – rental property", 1, new BigDecimal("95.00")));
+        invoiceService.addLine(gulfInvoice(gulfReturn), new AddInvoiceLineRequest(LineType.EXTRA, "Schedule K-1, per partner", 3, new BigDecimal("40.00")));
+        issued(bakeryReturn, null);
+        issued(mariaState, new BigDecimal("50.00"));
+        long hughesInvoice = issued(hughesReturn, null);
+        invoiceService.addLine(invoiceService.create(new CreateInvoiceRequest(mariaReturn, "Returning client")).id(),
+            new AddInvoiceLineRequest(LineType.DISCOUNT, "Returning client discount", 1, new BigDecimal("25.00")));
+        invoiceService.recordPayment(hughesInvoice, new RecordPaymentRequest(new BigDecimal("275.00"), PaymentMethod.CARD, "4242", null), SEED);
+
+        log.info("Demo data seeded: {} clients", clientRepository.count());
+    }
+
+    private long gulfInvoice(long engagementId) {
+        return invoiceService.create(new CreateInvoiceRequest(engagementId, null)).id();
+    }
+
+    private long issued(long engagementId, BigDecimal paid) {
+        long id = invoiceService.create(new CreateInvoiceRequest(engagementId, null)).id();
+        invoiceService.issue(id);
+        if (paid != null) {
+            invoiceService.recordPayment(id, new RecordPaymentRequest(paid, PaymentMethod.CHECK, "1043", null), SEED);
+        }
+        return id;
+    }
+
+    private long secondPreparer() {
+        String email = "preparer2@taxprep.test";
+        return userRepository.findByEmail(email).orElseGet(() -> {
+            AppUser user = new AppUser();
+            user.setEmail(email);
+            user.setPasswordHash(passwordEncoder.encode("Admin123!"));
+            user.setRole(Role.PREPARER);
+            return userRepository.save(user);
+        }).getId();
+    }
+
+    private long individual(String first, String last, String email, FilingStatus status, String last4, String city) {
+        return clientService.create(new ClientRequest(ClientType.INDIVIDUAL, first, last, null, email,
+            "+1 239 555 01" + last4.substring(2), null, city, "FL", "34102", status, last4, null)).id();
+    }
+
+    private long business(String first, String last, String name, String email, String last4) {
+        return clientService.create(new ClientRequest(ClientType.BUSINESS, first, last, name, email,
+            "+1 239 555 02" + last4.substring(2), null, "Fort Myers", "FL", "33901", null, last4, null)).id();
+    }
+
+    /** Opens an engagement and walks it through the real workflow up to the target status. */
+    private long engagement(long clientId, String serviceCode, short year, Long preparerId, EngagementStatus target,
+                            boolean extension) throws IOException {
+        long serviceId = serviceRepository.findByCode(serviceCode).orElseThrow().getId();
+        long id = engagementService.create(new CreateEngagementRequest(clientId, serviceId, year, preparerId, null), SEED).id();
+        if (extension) {
+            engagementService.setExtension(id, true);
+        }
+        List<EngagementStatus> path = List.of(EngagementStatus.LETTER_SENT, EngagementStatus.SIGNED,
+            EngagementStatus.AWAITING_DOCS, EngagementStatus.IN_PREP, EngagementStatus.IN_REVIEW,
+            EngagementStatus.READY_TO_FILE, EngagementStatus.FILED, EngagementStatus.ACCEPTED);
+        for (EngagementStatus next : path) {
+            if (target == EngagementStatus.DRAFT) {
+                break;
+            }
+            if (next == EngagementStatus.IN_PREP) {
+                collectAll(id);
+            }
+            engagementService.changeStatus(id, next, null, SEED);
+            if (next == target) {
+                break;
+            }
+        }
+        return id;
+    }
+
+    /** Every required document received and accepted. */
+    private void collectAll(long engagementId) throws IOException {
+        for (EngagementDocument d : documentRepository.findByEngagementIdOrderByIdAsc(engagementId)) {
+            if (d.isRequired()) {
+                attach(d, DocumentStatus.ACCEPTED);
+            }
+        }
+    }
+
+    /** First required document accepted, second waiting for review, the rest still requested. */
+    private void partlyCollected(long engagementId) throws IOException {
+        List<EngagementDocument> required = documentRepository.findByEngagementIdOrderByIdAsc(engagementId).stream()
+            .filter(EngagementDocument::isRequired).toList();
+        attach(required.get(0), DocumentStatus.ACCEPTED);
+        attach(required.get(1), DocumentStatus.RECEIVED);
+    }
+
+    private void attach(EngagementDocument d, DocumentStatus status) throws IOException {
+        d.setStorageKey(storage.store(new ByteArrayInputStream(SAMPLE_PDF)));
+        d.setFileName(d.getDocumentType().name().toLowerCase() + "-sample.pdf");
+        d.setContentType("application/pdf");
+        d.setSizeBytes((long) SAMPLE_PDF.length);
+        d.setUploadedBy(SEED);
+        d.setUploadedAt(clock.instant());
+        d.setStatus(status);
+        if (status == DocumentStatus.ACCEPTED) {
+            d.setReviewedBy(SEED);
+            d.setReviewedAt(clock.instant());
+        }
+    }
+}

@@ -142,14 +142,14 @@ class ClientServiceImplTest {
     }
 
     @Test
-    void search_trimsQueryAndTreatsBlankAsNull() {
+    void search_trimsQueryAndTreatsBlankAsEmpty() {
         when(clientRepository.search(any(), any(), any(Pageable.class))).thenReturn(Page.empty());
 
         clientService.search("  lop ", ClientType.INDIVIDUAL, PageRequest.of(0, 10));
         clientService.search("   ", null, PageRequest.of(0, 10));
 
         verify(clientRepository).search(eq("lop"), eq(ClientType.INDIVIDUAL), any(Pageable.class));
-        verify(clientRepository).search(isNull(), isNull(), any(Pageable.class));
+        verify(clientRepository).search(eq(""), isNull(), any(Pageable.class));
     }
 
     @Test
