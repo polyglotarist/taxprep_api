@@ -1,6 +1,7 @@
 package com.taxprep.api.service;
 
 import com.taxprep.api.dto.response.MessageResponse;
+import com.taxprep.api.dto.response.portal.PortalAppointmentResponse;
 import com.taxprep.api.dto.response.portal.PortalDocumentResponse;
 import com.taxprep.api.dto.response.portal.PortalEngagementResponse;
 import com.taxprep.api.dto.response.portal.PortalInvoiceResponse;
@@ -23,4 +24,8 @@ public interface PortalService {
     List<PortalInvoiceResponse> invoices(String loginEmail);
     List<MessageResponse> messages(String loginEmail, Long engagementId);
     MessageResponse sendMessage(String loginEmail, Long engagementId, String body);
+    List<PortalAppointmentResponse> appointments(String loginEmail);
+    List<java.time.Instant> slots(String loginEmail, Long engagementId, java.time.LocalDate date, int minutes);
+    PortalAppointmentResponse book(String loginEmail, Long engagementId, java.time.Instant startsAt, int minutes, String topic);
+    PortalAppointmentResponse cancelAppointment(String loginEmail, Long appointmentId);
 }
