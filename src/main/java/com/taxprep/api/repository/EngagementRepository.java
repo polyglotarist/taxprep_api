@@ -53,4 +53,8 @@ public interface EngagementRepository extends JpaRepository<Engagement, Long> {
     long countByPreparerIdAndStatusNotIn(Long preparerId, Collection<EngagementStatus> closed);
 
     List<Engagement> findByPreparerIdAndStatusNotIn(Long preparerId, Collection<EngagementStatus> closed);
+
+    /** The live extension engagement of a return, if any. */
+    @EntityGraph(attributePaths = "service")
+    Optional<Engagement> findFirstByExtendsEngagementIdAndStatusNot(Long returnId, EngagementStatus status);
 }
