@@ -67,3 +67,103 @@ export const STATUS_LABELS: Record<EngagementStatus, string> = {
   REJECTED: 'Rejected',
   CANCELED: 'Canceled',
 };
+
+export interface StatusChange {
+  fromStatus: EngagementStatus | null;
+  toStatus: EngagementStatus;
+  changedBy: string;
+  note: string | null;
+  changedAt: string;
+}
+
+export interface TaxService {
+  id: number;
+  code: string;
+  name: string;
+  baseFee: number;
+  estimatedHours: number;
+  description: string | null;
+  active: boolean;
+  categoryCode: string;
+  categoryName: string;
+}
+
+export interface Staff {
+  id: number;
+  email: string;
+  role: Role;
+  enabled: boolean;
+}
+
+export type DocumentStatus = 'REQUESTED' | 'RECEIVED' | 'ACCEPTED' | 'REJECTED' | 'WAIVED';
+export type DocumentType =
+  | 'PHOTO_ID' | 'PRIOR_YEAR_RETURN' | 'W2' | 'FORM_1099_INT' | 'FORM_1099_NEC' | 'FORM_1098' | 'PROFIT_LOSS'
+  | 'BALANCE_SHEET' | 'BANK_STATEMENT' | 'IRS_NOTICE' | 'OTHER';
+
+export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
+  PHOTO_ID: 'Photo ID',
+  PRIOR_YEAR_RETURN: 'Prior-year return',
+  W2: 'W-2',
+  FORM_1099_INT: '1099-INT / DIV',
+  FORM_1099_NEC: '1099-NEC / K',
+  FORM_1098: '1098',
+  PROFIT_LOSS: 'Profit & loss',
+  BALANCE_SHEET: 'Balance sheet',
+  BANK_STATEMENT: 'Bank statements',
+  IRS_NOTICE: 'IRS notice',
+  OTHER: 'Other',
+};
+
+export interface EngagementDocument {
+  id: number;
+  engagementId: number;
+  documentType: DocumentType;
+  description: string;
+  required: boolean;
+  status: DocumentStatus;
+  rejectionReason: string | null;
+  fileName: string | null;
+  contentType: string | null;
+  sizeBytes: number | null;
+  uploadedBy: string | null;
+  uploadedAt: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+}
+
+export interface Checklist {
+  engagementId: number;
+  items: EngagementDocument[];
+  requiredCount: number;
+  requiredDone: number;
+  percentComplete: number;
+  complete: boolean;
+}
+
+export type InvoiceStatus = 'DRAFT' | 'ISSUED' | 'PAID' | 'VOID';
+export type LineType = 'SERVICE_FEE' | 'EXTRA' | 'DISCOUNT';
+export type PaymentMethod = 'CARD' | 'CASH' | 'CHECK' | 'ACH';
+
+export interface Invoice {
+  id: number;
+  invoiceNumber: string;
+  engagementId: number;
+  clientId: number;
+  clientName: string;
+  serviceCode: string;
+  taxYear: number;
+  status: InvoiceStatus;
+  issuedOn: string | null;
+  dueOn: string | null;
+  overdue: boolean;
+  lines: { id: number; lineType: LineType; description: string; quantity: number; unitPrice: number; amount: number }[];
+  payments: { id: number; amount: number; method: PaymentMethod; reference: string | null; receivedOn: string; recordedBy: string }[];
+  subtotal: number;
+  discountTotal: number;
+  total: number;
+  amountPaid: number;
+  balance: number;
+  notes: string | null;
+}
+
+export type ClientRequest = Omit<Client, 'id' | 'displayName' | 'maskedTaxId' | 'anonymised'> & { taxIdLast4: string | null };

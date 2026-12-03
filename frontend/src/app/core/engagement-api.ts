@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Engagement, EngagementStatus, Page } from './models';
+import { Engagement, EngagementStatus, Page, StatusChange } from './models';
 
 export interface EngagementFilter {
   status?: EngagementStatus;
@@ -9,6 +9,16 @@ export interface EngagementFilter {
   preparerId?: number;
   taxYear?: number;
 }
+
+export interface NewEngagement {
+  clientId: number;
+  serviceId: number;
+  taxYear: number;
+  preparerId: number | null;
+  notes: string | null;
+}
+
+const BASE = '/api/v1/engagements';
 
 @Injectable({ providedIn: 'root' })
 export class EngagementApi {
@@ -22,6 +32,30 @@ export class EngagementApi {
         params = params.set(key, value);
       }
     }
-    return this.http.get<Page<Engagement>>('/api/v1/engagements', { params });
+    return this.http.get<Page<Engagement>>(BASE, { params });
+  }
+
+  get(id: number): Observable<Engagement> {
+    return this.http.get<Engagement>(`${BASE}/${id}`);
+  }
+
+  create(body: NewEngagement): Observable<Engagement> {
+    return this.http.post<Engagement>(BASE, body);
+  }
+
+  changeStatus(id: number, status: EngagementStatus, note: string | null): Observable<Engagement> {
+    return this.http.patch<Engagement>(`${BASE}/${id}/status`, { status, note });
+  }
+
+  assignPreparer(id: number, preparerId: number): Observable<Engagement> {
+    return this.http.patch<Engagement>(`${BASE}/${id}/preparer`, { preparerId });
+  }
+
+  setExtension(id: number, extensionFiled: boolean): Observable<Engagement> {
+    return this.http.patch<Engagement>(`${BASE}/${id}/extension`, { extensionFiled });
+  }
+
+  history(id: number): Observable<StatusChange[]> {
+    return this.http.get<StatusChange[]>(`${BASE}/${id}/history`);
   }
 }
