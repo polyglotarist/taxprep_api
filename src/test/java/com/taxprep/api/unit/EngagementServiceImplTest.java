@@ -19,6 +19,7 @@ import com.taxprep.api.repository.ClientRepository;
 import com.taxprep.api.repository.EngagementDocumentRepository;
 import com.taxprep.api.repository.EngagementRepository;
 import com.taxprep.api.repository.EngagementStatusChangeRepository;
+import com.taxprep.api.repository.ReviewRoundRepository;
 import com.taxprep.api.repository.TaxServiceRepository;
 import com.taxprep.api.service.DocumentService;
 import com.taxprep.api.service.DueDateCalculator;
@@ -65,6 +66,7 @@ class EngagementServiceImplTest {
     @Mock AppUserRepository userRepository;
     @Mock EngagementDocumentRepository documentRepository;
     @Mock DocumentService documentService;
+    @Mock ReviewRoundRepository reviewRoundRepository;
 
     EngagementServiceImpl service;
 
@@ -76,7 +78,8 @@ class EngagementServiceImplTest {
     void setUp() {
         service = new EngagementServiceImpl(engagementRepository, historyRepository, clientRepository,
             serviceRepository, userRepository, documentRepository, documentService, new DueDateCalculator(),
-            new StaffServiceImpl(userRepository, engagementRepository, null, Clock.fixed(NOW, ZoneOffset.UTC)), Mappers.getMapper(EngagementMapper.class),
+            new StaffServiceImpl(userRepository, engagementRepository, null, Clock.fixed(NOW, ZoneOffset.UTC)),
+            reviewRoundRepository, Mappers.getMapper(EngagementMapper.class),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
         maria = new Client();
@@ -365,5 +368,57 @@ class EngagementServiceImplTest {
         service.changeStatus(10L, EngagementStatus.IN_PREP, "IRS rejected: dependent SSN typo", "p");
 
         verify(documentRepository, never()).countOpenRequired(anyLong(), any());
+    }
+
+    @Test
+    void submittingForReview_opensTheNextRound() {
+        Engagement e = engagement(EngagementStatus.IN_PREP);
+        e.setPreparer(preparer);
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(e));
+        when(reviewRoundRepository.countByEngagementId(10L)).thenReturn(1);
+
+        service.changeStatus(10L, EngagementStatus.IN_REVIEW, null, "preparer@taxprep.test");
+
+        ArgumentCaptor<com.taxprep.api.entity.ReviewRound> round = ArgumentCaptor.forClass(com.taxprep.api.entity.ReviewRound.class);
+        verify(reviewRoundRepository).save(round.capture());
+        assertThat(round.getValue().getRound()).isEqualTo(2);
+        assertThat(round.getValue().getSubmittedBy()).isEqualTo("preparer@taxprep.test");
+        assertThat(round.getValue().getSubmittedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void genericMoveOutOfReview_isRefused() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.IN_REVIEW)));
+
+        assertThatThrownBy(() -> service.changeStatus(10L, EngagementStatus.READY_TO_FILE, null, "p"))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("approves it or sends it back");
+    }
+
+    @Test
+    void cancelingInReview_dropsTheOpenRound() {
+        com.taxprep.api.entity.ReviewRound open = new com.taxprep.api.entity.ReviewRound();
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.IN_REVIEW)));
+        when(reviewRoundRepository.findByEngagementIdAndDecisionIsNull(10L)).thenReturn(Optional.of(open));
+
+        service.changeStatus(10L, EngagementStatus.CANCELED, "Client moved away", "admin");
+
+        verify(reviewRoundRepository).delete(open);
+    }
+
+    @Test
+    void completeReview_onlyFromReview() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.IN_PREP)));
+
+        assertThatThrownBy(() -> service.completeReview(10L, EngagementStatus.READY_TO_FILE, null, "r"))
+            .isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    void completeReview_approves() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.IN_REVIEW)));
+
+        assertThat(service.completeReview(10L, EngagementStatus.READY_TO_FILE, "ok", "r").status())
+            .isEqualTo(EngagementStatus.READY_TO_FILE);
     }
 }

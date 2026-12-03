@@ -157,9 +157,24 @@ class ClientJourneyIT {
         // 7. Preparation, review (sent back once), filing, acceptance
         move(preparer, engagementId, "IN_PREP", 200);
         move(preparer, engagementId, "IN_REVIEW", 200);
-        move(reviewer, engagementId, "IN_PREP", 200);
+        move(reviewer, engagementId, "READY_TO_FILE", 409);              // only through the review actions
+        as(preparer).body(Map.of()).post("/engagements/" + engagementId + "/review/approve")
+            .then().statusCode(403);                                      // preparers don't review
+        as(reviewer).body(Map.of("comments", " ")).post("/engagements/" + engagementId + "/review/send-back")
+            .then().statusCode(409);                                      // sending back needs comments
+        as(reviewer).body(Map.of("comments", "Missing the 1099-INT interest"))
+            .post("/engagements/" + engagementId + "/review/send-back")
+            .then().statusCode(200).body("status", equalTo("IN_PREP"));
         move(preparer, engagementId, "IN_REVIEW", 200);
-        move(reviewer, engagementId, "READY_TO_FILE", 200);
+        as(reviewer).get("/reviews/queue")
+            .then().statusCode(200).body("find { it.engagementId == " + engagementId + " }.round", equalTo(2));
+        as(reviewer).body(Map.of("comments", "Fixed, thanks")).post("/engagements/" + engagementId + "/review/approve")
+            .then().statusCode(200).body("status", equalTo("READY_TO_FILE"));
+        as(preparer).get("/engagements/" + engagementId + "/reviews")
+            .then().statusCode(200)
+            .body("decision", equalTo(List.of("RETURNED", "APPROVED")))
+            .body("[0].comments", equalTo("Missing the 1099-INT interest"))
+            .body("[1].reviewedBy", equalTo("reviewer@taxprep.test"));
         move(preparer, engagementId, "FILED", 200);
         move(preparer, engagementId, "ACCEPTED", 200);
 
