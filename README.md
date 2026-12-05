@@ -4,7 +4,7 @@
 
 Practice management and a secure client portal for a small tax-preparation firm: clients, engagements per tax year, document intake, the preparer → reviewer workflow, invoices and payments, and client messaging, with a REST API and an Angular front end.
 
-> **Status:** early development: project skeleton and dependencies are in place. See the [progress checklist](#progress).
+> **Status:** feature-complete and demo-ready locally (Docker Compose). AWS deployment (Steps 18–20) is on hold. See the [progress checklist](#progress).
 >
 > TaxPrep is a demo app with made-up sample data. It does **not** e-file with the IRS: "Filed" and "Accepted" are statuses that staff set by hand.
 
