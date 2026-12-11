@@ -25,6 +25,7 @@ import com.taxprep.api.service.ReviewService;
 import com.taxprep.api.service.MessageService;
 import com.taxprep.api.service.AppointmentService;
 import com.taxprep.api.service.FirmHours;
+import com.taxprep.api.service.DueDateCalculator;
 import com.taxprep.api.dto.request.BookAppointmentRequest;
 import com.taxprep.api.repository.EngagementRepository;
 import com.taxprep.api.storage.FileStorage;
@@ -47,11 +48,11 @@ import java.util.List;
 
 /**
  * Made-up clients, engagements in every stage, documents and invoices, so the app has something to show.
- * Local profile only, runs once (skipped when any client exists), off in tests (app.demo-data=false).
+ * Local and demo profiles, runs once (skipped when any client exists), off in tests (app.demo-data=false).
  */
 @Slf4j
 @Component
-@Profile("local")
+@Profile({"local", "demo"})
 @Order(2)
 @ConditionalOnProperty(name = "app.demo-data", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
@@ -75,6 +76,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final AppointmentService appointmentService;
     private final FirmHours firmHours;
     private final EngagementRepository engagementRepository;
+    private final DueDateCalculator dueDates;
     private final FileStorage storage;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
@@ -195,7 +197,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         long serviceId = serviceRepository.findByCode(serviceCode).orElseThrow().getId();
         long id = engagementService.create(new CreateEngagementRequest(clientId, serviceId, year, preparerId, null), SEED).id();
         if (extension) {
-            engagementService.setExtension(id, true);
+            pastExtension(id);
         }
         List<EngagementStatus> path = List.of(EngagementStatus.LETTER_SENT, EngagementStatus.SIGNED,
             EngagementStatus.AWAITING_DOCS, EngagementStatus.IN_PREP, EngagementStatus.IN_REVIEW,
@@ -217,6 +219,16 @@ public class DemoDataSeeder implements CommandLineRunner {
             }
         }
         return id;
+    }
+
+    /**
+     * Last season's extension, as history: it was filed in time back then. setExtension would refuse it today
+     * because the original deadline has passed, so the seed sets it directly.
+     */
+    private void pastExtension(long engagementId) {
+        var e = engagementRepository.findById(engagementId).orElseThrow();
+        e.setExtensionFiled(true);
+        e.setDueDate(dueDates.dueDate(e.getService().getCode(), e.getService().getCategory().getCode(), e.getTaxYear(), true));
     }
 
     /** Every required document received and accepted. */

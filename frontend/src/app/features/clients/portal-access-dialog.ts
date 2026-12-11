@@ -36,7 +36,7 @@ import { problemMessage } from '../../core/problem';
     </mat-dialog-actions>
   `,
   styles: `
-    .col { display: flex; flex-direction: column; gap: 8px; min-width: 400px; }
+    .col { display: flex; flex-direction: column; gap: 8px; min-width: min(400px, 75vw); }
     .error { color: var(--mat-sys-error); }
   `,
 })

@@ -1,7 +1,9 @@
 package com.taxprep.api.exception;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.util.unit.DataSize;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -20,6 +22,13 @@ import java.util.Map;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    /** The upload limit, so the message matches it (10 MB normally, smaller on the public demo). */
+    private final DataSize maxFileSize;
+
+    public GlobalExceptionHandler(@Value("${spring.servlet.multipart.max-file-size:10MB}") DataSize maxFileSize) {
+        this.maxFileSize = maxFileSize;
+    }
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ProblemDetail handleNotFound(ResourceNotFoundException ex) {
@@ -52,7 +61,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ProblemDetail handleTooLarge(MaxUploadSizeExceededException ex) {
-        return problem(HttpStatus.CONTENT_TOO_LARGE, "File too large", "Files can be at most 10 MB");
+        return problem(HttpStatus.CONTENT_TOO_LARGE, "File too large", "Files can be at most " + maxFileSize.toMegabytes() + " MB");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

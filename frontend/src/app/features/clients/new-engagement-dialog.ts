@@ -70,7 +70,7 @@ import { problemMessage } from '../../core/problem';
     </mat-dialog-actions>
   `,
   styles: `
-    .col { display: flex; flex-direction: column; min-width: 420px; padding-top: 8px; }
+    .col { display: flex; flex-direction: column; min-width: min(420px, 75vw); padding-top: 8px; }
     .small { font-size: 12px; }
     .error { color: var(--mat-sys-error); }
     .warn { color: var(--mat-sys-error); }

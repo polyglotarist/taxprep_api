@@ -15,7 +15,7 @@ import java.util.Map;
 
 @Slf4j
 @Component
-@Profile("local")
+@Profile({"local", "demo"})
 @Order(1)
 @RequiredArgsConstructor
 public class DevDataSeeder implements CommandLineRunner {

@@ -9,6 +9,17 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { problemMessage } from '../../core/problem';
+import { DemoInfoService } from '../../core/demo-info';
+
+/** The seeded demo accounts (DevDataSeeder); all share one password. */
+const DEMO_PASSWORD = 'Admin123!';
+const DEMO_LOGINS = [
+  { key: 'admin', label: 'Admin', icon: 'admin_panel_settings', email: 'admin@taxprep.test' },
+  { key: 'preparer', label: 'Preparer', icon: 'edit_document', email: 'preparer@taxprep.test' },
+  { key: 'reviewer', label: 'Reviewer', icon: 'fact_check', email: 'reviewer@taxprep.test' },
+  { key: 'front-desk', label: 'Front desk', icon: 'support_agent', email: 'front_desk@taxprep.test' },
+  { key: 'client', label: 'Client (Maria)', icon: 'person', email: 'client@taxprep.test' },
+];
 
 @Component({
   selector: 'app-login',
@@ -37,9 +48,26 @@ import { problemMessage } from '../../core/problem';
             }
             <button mat-flat-button type="submit" [disabled]="form.invalid || busy()" data-testid="sign-in">Sign in</button>
           </form>
-          <p class="hint muted">Demo: <code>admin&#64;taxprep.test</code>, <code>preparer&#64;</code>, <code>reviewer&#64;</code>,
-            <code>front_desk&#64;</code> · password <code>Admin123!</code><br />
-            Client portal: <code>client&#64;taxprep.test</code> (Maria Lopez)</p>
+          <div class="demo">
+            <p class="muted">Try it: tap a role to sign in with a made-up account.</p>
+            <div class="demo-logins">
+              @for (d of demoLogins; track d.email) {
+                <button mat-stroked-button type="button" (click)="signInAs(d.email)" [disabled]="busy()"
+                        [attr.data-testid]="'demo-' + d.key">
+                  <mat-icon>{{ d.icon }}</mat-icon> {{ d.label }}
+                </button>
+              }
+            </div>
+            <p class="hint muted">Or type <code>admin&#64;taxprep.test</code>, <code>preparer&#64;</code>, <code>reviewer&#64;</code>,
+              <code>front_desk&#64;</code>, <code>client&#64;</code> · password <code>Admin123!</code></p>
+          </div>
+          @if (demo.info()?.demo) {
+            <p class="warning" data-testid="demo-warning">
+              <mat-icon>science</mat-icon>
+              <span>Public demo with made-up data. Anyone with the link can see what you type, so don't enter real
+                names, SSNs or tax documents. Everything is reset daily.</span>
+            </p>
+          }
         </mat-card-content>
       </mat-card>
     </div>
@@ -50,7 +78,14 @@ import { problemMessage } from '../../core/problem';
     .logo { color: var(--mat-sys-primary); font-size: 40px; width: 40px; height: 40px; }
     form { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; }
     .error { color: var(--mat-sys-error); margin: 0 0 12px; }
-    .hint { font-size: 12px; margin-top: 16px; line-height: 1.6; }
+    .demo { margin-top: 16px; border-top: 1px solid var(--mat-sys-outline-variant); padding-top: 12px; }
+    .demo p { margin: 0 0 8px; }
+    .demo-logins { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .demo-logins button { justify-content: flex-start; }
+    .hint { font-size: 12px; margin-top: 12px; line-height: 1.6; }
+    .warning { display: flex; gap: 8px; align-items: flex-start; margin: 16px 0 0; padding: 10px 12px; border-radius: 8px;
+               font-size: 13px; background: #fff3cd; color: #5c4400; }
+    .warning mat-icon { flex: none; }
   `,
 })
 export class Login {
@@ -62,7 +97,18 @@ export class Login {
     email: ['', [Validators.required, Validators.email]],
     password: ['', Validators.required],
   });
+  protected readonly demo = inject(DemoInfoService);
+  protected readonly demoLogins = DEMO_LOGINS;
   protected readonly busy = signal(false);
+
+  constructor() {
+    this.demo.load();
+  }
+
+  signInAs(email: string): void {
+    this.form.setValue({ email, password: DEMO_PASSWORD });
+    this.submit();
+  }
   protected readonly error = signal<string | null>(null);
 
   submit(): void {

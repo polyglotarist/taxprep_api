@@ -83,8 +83,9 @@ export interface BookDialogData {
     </mat-dialog-actions>
   `,
   styles: `
-    .col { display: flex; flex-direction: column; min-width: 480px; }
+    .col { display: flex; flex-direction: column; min-width: min(480px, 75vw); }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 599px) { .row { grid-template-columns: 1fr; } }
     .topic { margin-top: 12px; }
     .error { color: var(--mat-sys-error); }
   `,

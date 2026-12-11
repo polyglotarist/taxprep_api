@@ -78,7 +78,7 @@ import { ClientFormDialog } from './client-form-dialog';
     </div>
   `,
   styles: `
-    .search { width: 320px; }
+    .search { width: min(320px, 100%); }
     .name { font-weight: 500; }
     .small { font-size: 12px; }
     .type-icon { vertical-align: middle; font-size: 18px; width: 18px; height: 18px; margin-right: 4px; color: var(--mat-sys-on-surface-variant); }

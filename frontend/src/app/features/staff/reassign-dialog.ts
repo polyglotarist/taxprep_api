@@ -34,7 +34,7 @@ export interface ReassignData {
       <button mat-flat-button [disabled]="!target || busy()" (click)="save()" data-testid="confirm-reassign">Reassign</button>
     </mat-dialog-actions>
   `,
-  styles: `.full { width: 100%; min-width: 380px; } .error { color: var(--mat-sys-error); }`,
+  styles: `.full { width: 100%; min-width: min(380px, 75vw); } .error { color: var(--mat-sys-error); }`,
 })
 export class ReassignDialog {
   private readonly api = inject(StaffApi);
