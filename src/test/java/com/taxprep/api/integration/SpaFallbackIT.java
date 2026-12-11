@@ -12,6 +12,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** The bundled Angular app (a stand-in index.html in test resources) is served without a token; the API is not. */
@@ -31,6 +32,14 @@ class SpaFallbackIT {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("<app-root>")));
         }
+    }
+
+    @Test
+    void demoInfoIsPublicAndOffOutsideTheDemoProfile() throws Exception {
+        mockMvc.perform(get("/api/v1/demo-info"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.demo").value(false))
+            .andExpect(jsonPath("$.maxUploadMb").value(10));
     }
 
     @Test

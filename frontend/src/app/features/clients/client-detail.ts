@@ -97,6 +97,11 @@ const FILING: Record<string, string> = {
     .notes { flex-basis: 100%; }
     .portal-card { display: flex; flex-direction: row; align-items: center; gap: 16px; padding: 12px 20px; margin-bottom: 16px; }
     .portal-card mat-icon { color: var(--mat-sys-primary); }
+    .portal-card mat-icon { flex: none; }
+    @media (max-width: 599px) {
+      .portal-card { flex-wrap: wrap; padding: 12px 16px; }
+      .portal-card .grow { flex-basis: calc(100% - 40px); }
+    }
     .grow { flex: 1; }
     h2 { font: var(--mat-sys-title-medium); }
     .link { cursor: pointer; }

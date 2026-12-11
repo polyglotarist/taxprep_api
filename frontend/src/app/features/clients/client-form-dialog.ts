@@ -94,7 +94,8 @@ import { problemMessage } from '../../core/problem';
   `,
   styles: `
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; padding-top: 8px; }
-    .span2 { grid-column: span 2; margin-bottom: 12px; }
+    @media (max-width: 599px) { .grid { grid-template-columns: 1fr; } }
+    .span2 { grid-column: 1 / -1; margin-bottom: 12px; }
     .pair { display: grid; grid-template-columns: 80px 1fr; gap: 12px; }
     .error { color: var(--mat-sys-error); }
   `,

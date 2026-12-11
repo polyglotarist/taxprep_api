@@ -60,6 +60,11 @@ import { BookDialog } from './book-dialog';
             background: var(--mat-sys-surface-container-low); border-radius: 4px; margin-bottom: 8px; }
     .time { width: 150px; font-weight: 500; }
     .what { flex: 1; }
+    @media (max-width: 599px) {
+      .appt { flex-wrap: wrap; gap: 4px 12px; }
+      .time { width: auto; flex-basis: 100%; }
+      .who { width: 100%; }
+    }
     .what a { color: inherit; font-weight: 500; }
     .small { font-size: 12px; }
   `,

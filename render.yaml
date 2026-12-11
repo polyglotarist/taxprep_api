@@ -1,0 +1,33 @@
+# Render Blueprint for the free public demo (Render "New > Blueprint", pick this repo).
+# The database is a free Neon Postgres project; paste its connection details into the four DB_* values
+# when Render asks for them. See "Public demo (Render + Neon)" in the README.
+services:
+  - type: web
+    name: taxprep-demo
+    runtime: docker
+    plan: free
+    region: virginia            # same area as Neon's AWS us-east-1, so database calls stay fast
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    autoDeploy: true            # every merge to main redeploys
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: demo
+      - key: PORT               # the image listens on 8080 (SERVER_PORT in the Dockerfile)
+        value: "8080"
+      - key: APP_JWT_SECRET     # Render makes a random base64 value once and keeps it
+        generateValue: true
+      # A 512 MB container: smaller heap share, serial GC, quick-start JIT
+      - key: JAVA_TOOL_OPTIONS
+        value: "-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k -XX:TieredStopAtLevel=1"
+      - key: APP_FIRM_TIME_ZONE
+        value: America/New_York
+      - key: DB_HOST            # e.g. ep-cool-name-123456.us-east-1.aws.neon.tech
+        sync: false
+      - key: DB_NAME            # neondb
+        sync: false
+      - key: DB_USERNAME        # neondb_owner
+        sync: false
+      - key: DB_PASSWORD
+        sync: false

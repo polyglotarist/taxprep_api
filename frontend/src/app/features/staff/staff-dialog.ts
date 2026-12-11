@@ -56,7 +56,7 @@ import { StaffApi } from '../../core/staff-api';
     </mat-dialog-actions>
   `,
   styles: `
-    .col { display: flex; flex-direction: column; gap: 4px; min-width: 380px; padding-top: 8px; }
+    .col { display: flex; flex-direction: column; gap: 4px; min-width: min(380px, 75vw); padding-top: 8px; }
     .error { color: var(--mat-sys-error); }
   `,
 })

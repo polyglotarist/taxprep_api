@@ -17,8 +17,8 @@ import { SlotPicker } from '../../shared/slot-picker';
 import { MatSelectModule } from '@angular/material/select';
 import { Notify } from '../../shared/notify';
 import { actionFor, headline, STAGES, stageIndex } from './portal-logic';
+import { DemoInfoService } from '../../core/demo-info';
 
-const MAX_BYTES = 10 * 1024 * 1024;
 
 interface Booking {
   day: string;
@@ -123,7 +123,7 @@ interface Booking {
                   </div>
                 </div>
               }
-              <p class="muted small">PDF, JPEG or PNG, up to 10 MB. A clear phone photo is fine.</p>
+              <p class="muted small">PDF, JPEG or PNG, up to {{ limits.maxUploadMb() }} MB. A clear phone photo is fine.</p>
             </mat-expansion-panel>
           }
           @if (e.status !== 'ACCEPTED') {
@@ -232,6 +232,12 @@ interface Booking {
     .file { margin-left: -12px; }
     .right { width: 170px; text-align: right; font-size: 13px; }
     .ok { color: #2e7d32; }
+    @media (max-width: 599px) {
+      .doc { flex-wrap: wrap; row-gap: 4px; }
+      .body { flex-basis: calc(100% - 36px); }
+      .right { width: auto; flex-basis: 100%; padding-left: 36px; text-align: left; }
+      .sign mat-form-field { min-width: 0; flex-basis: 100%; }
+    }
     .state { color: var(--mat-sys-outline); }
     .s-ACCEPTED .state, .s-WAIVED .state { color: #2e7d32; }
     .s-RECEIVED .state { color: var(--mat-sys-primary); }
@@ -251,6 +257,8 @@ interface Booking {
 export class PortalHome {
   protected readonly api = inject(PortalApi);
   private readonly notify = inject(Notify);
+  /** Upload limit from the server (smaller on the public demo). */
+  protected readonly limits = inject(DemoInfoService);
 
   protected readonly stages = STAGES;
   protected readonly typeLabels = DOCUMENT_TYPE_LABELS;
@@ -374,8 +382,8 @@ export class PortalHome {
     const file = (event.target as HTMLInputElement).files?.[0];
     const target = this.target;
     if (!file || !target) return;
-    if (file.size > MAX_BYTES) {
-      this.notify.error({ error: { detail: 'Files can be at most 10 MB' } });
+    if (file.size > this.limits.maxUploadMb() * 1024 * 1024) {
+      this.notify.error({ error: { detail: `Files can be at most ${this.limits.maxUploadMb()} MB` } });
       return;
     }
     this.api.upload(target.document.id, file).subscribe({

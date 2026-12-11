@@ -68,3 +68,33 @@ body {
   --mat-snack-bar-container-color: var(--mat-sys-error-container);
   --mat-snack-bar-supporting-text-color: var(--mat-sys-on-error-container);
 }
+
+// ---- Phones and narrow windows ----
+@media (max-width: 599px) {
+  .page {
+    padding: 12px;
+  }
+
+  .page-header {
+    flex-wrap: wrap;
+    gap: 8px;
+
+    h1 {
+      font: var(--mat-sys-title-large);
+      flex-basis: 100%;
+    }
+  }
+
+  // Wide tables scroll sideways inside the page instead of stretching it
+  table.mat-mdc-table,
+  table.lines {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .mat-mdc-dialog-content {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+}

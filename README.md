@@ -4,7 +4,7 @@
 
 Practice management and a secure client portal for a small tax-preparation firm: clients, engagements per tax year, document intake, the preparer → reviewer workflow, invoices and payments, and client messaging, with a REST API and an Angular front end.
 
-> **Status:** feature-complete and demo-ready locally (Docker Compose). AWS deployment (Steps 18–20) is on hold. See the [progress checklist](#progress).
+> **Status:** feature-complete; runs locally with Docker Compose and as a free [public demo](#public-demo-render--neon) (Render + Neon). AWS deployment (Steps 18–20) is on hold. See the [progress checklist](#progress).
 >
 > TaxPrep is a demo app with made-up sample data. It does **not** e-file with the IRS: "Filed" and "Accepted" are statuses that staff set by hand.
 
@@ -113,6 +113,43 @@ DB_PASSWORD=<your password> APP_JWT_SECRET=$(openssl rand -base64 32) SWAGGER_EN
 
 Health probes for a load balancer: `/actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` (public).
 
+## Public demo (Render + Neon)
+
+A free, always-available link for testers on phones and desktops: the whole app (API + Angular, one Docker image) on [Render](https://render.com)'s free plan, the database on [Neon](https://neon.tech)'s free Postgres. GitHub Pages can't host it, because it only serves static files and TaxPrep needs its API and database.
+
+The `demo` profile makes a public link safe to share:
+
+| Guardrail | How |
+|---|---|
+| Made-up data only | The same seed as `local`; a banner on every page and the sign-in page says not to enter real information |
+| One-tap sign-in | Buttons for Admin, Preparer, Reviewer, Front desk and Client on the sign-in page |
+| Daily reset | Once the data is 24 h old (`APP_DEMO_RESET_AFTER`), every table is dropped, migrated and re-seeded. Checked at start-up and hourly, because free hosts sleep when idle |
+| Uploads survive restarts | Files go into Postgres (`app.storage.type=database`), since Render's free disk is wiped on every restart |
+| Small uploads | 2 MB per file, 200 MB in total; past that, uploads are refused until the next reset |
+
+`GET /api/v1/demo-info` (public) tells the UI whether it is the demo, when the next reset is, and the upload limit.
+
+### Set it up (once, ~15 minutes)
+
+1. **Neon**: sign up at neon.tech with GitHub → *New project* `taxprep`, Postgres 16, region **AWS US East 1 (N. Virginia)**. On the dashboard, *Connect* shows a string like
+   `postgresql://neondb_owner:<password>@ep-xxxx.us-east-1.aws.neon.tech/neondb?sslmode=require`.
+   From it you need the host (`ep-xxxx…neon.tech`), database (`neondb`), user (`neondb_owner`) and password. Use the host **without** `-pooler`: the reset needs a direct connection.
+2. **Render**: sign up at render.com with GitHub → *New* → *Blueprint* → pick `taxprep_api`. Render reads `render.yaml` and asks for `DB_HOST`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`: paste the Neon values. *Apply*.
+3. The first build takes ~10 minutes. The app is then at `https://taxprep-demo.onrender.com` (Render shows the exact URL; it adds a suffix if the name is taken). Send that link to testers.
+
+Every merge to `main` redeploys. Free-plan notes: the app sleeps after 15 minutes without visitors, and the first visit after that takes about a minute to wake it; Neon's free database also sleeps and wakes on its own.
+
+**Custom domain (optional, later):** buy one (~$10–12 a year, e.g. Cloudflare or Porkbun), add it under the Render service's *Settings → Custom Domains*, and create the `CNAME` record Render shows at the registrar. Render issues the HTTPS certificate.
+
+### Try the demo profile locally
+
+```bash
+docker run -d --rm --name taxprep-demo-pg -e POSTGRES_DB=taxprep -e POSTGRES_USER=taxprep -e POSTGRES_PASSWORD=demo -p 5499:5432 postgres:16
+./mvnw -q package -DskipTests -Djacoco.skip=true
+SPRING_PROFILES_ACTIVE=demo DB_HOST=localhost DB_PORT=5499 DB_NAME=taxprep DB_USERNAME=taxprep DB_PASSWORD=demo \
+DB_SSLMODE=disable APP_JWT_SECRET=$(openssl rand -base64 32) SERVER_PORT=8090 java -jar target/taxprep-api-*.jar
+```
+
 ## Logging
 
 Every request gets an `X-Correlation-Id` (reused from the caller or generated), returned in the response and added to every log line.
@@ -162,6 +199,7 @@ This app follows the step-by-step structure of [LuxStay HMS](https://github.com/
 - [x] Step 25 – Angular front end: staff app and client portal *(built after Step 12 so the demo is clickable early)*
 - [x] Step 16 – End-to-end tests
 - [x] Step 17 – Production Docker image and full local demo with Docker Compose
+- [x] Free public demo – Render + Neon, mobile layout, demo guardrails *(before AWS, at no cost)*
 - [ ] Steps 18–20 – AWS infrastructure, deploy pipeline, release *(on hold until the end, to avoid AWS charges)*
 
 ## Commit convention

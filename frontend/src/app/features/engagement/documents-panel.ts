@@ -13,8 +13,8 @@ import { AuthService } from '../../core/auth.service';
 import { DocumentApi, ReviewDecision } from '../../core/document-api';
 import { Checklist, DOCUMENT_TYPE_LABELS, DocumentType, EngagementDocument } from '../../core/models';
 import { Notify } from '../../shared/notify';
+import { DemoInfoService } from '../../core/demo-info';
 
-const MAX_BYTES = 10 * 1024 * 1024;
 
 @Component({
   selector: 'app-documents-panel',
@@ -113,12 +113,21 @@ const MAX_BYTES = 10 * 1024 * 1024;
     .reject-form, .add { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
     .add { margin-top: 16px; }
     .grow { flex: 1; }
+    @media (max-width: 599px) {
+      .item { flex-wrap: wrap; row-gap: 6px; }
+      .body { flex-basis: calc(100% - 36px); }
+      .status { width: auto; margin-left: 36px; }
+      .actions { width: auto; flex: 1; justify-content: flex-end; }
+      .reject-form, .add { flex-wrap: wrap; }
+    }
   `,
 })
 export class DocumentsPanel {
   protected readonly docs = inject(DocumentApi);
   private readonly auth = inject(AuthService);
   private readonly notify = inject(Notify);
+  /** Upload limit from the server (smaller on the public demo). */
+  protected readonly limits = inject(DemoInfoService);
 
   readonly checklist = input.required<Checklist>();
   /** False once the engagement is filed or canceled: nothing can change. */
@@ -156,8 +165,8 @@ export class DocumentsPanel {
     const file = (event.target as HTMLInputElement).files?.[0];
     const d = this.target;
     if (!file || !d) return;
-    if (file.size > MAX_BYTES) {
-      this.notify.error({ error: { detail: 'Files can be at most 10 MB' } });
+    if (file.size > this.limits.maxUploadMb() * 1024 * 1024) {
+      this.notify.error({ error: { detail: `Files can be at most ${this.limits.maxUploadMb()} MB` } });
       return;
     }
     this.docs.upload(d.id, file).subscribe({

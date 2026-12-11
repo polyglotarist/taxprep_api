@@ -98,6 +98,10 @@ interface LoadState {
     .error { color: var(--mat-sys-error); }
     .columns { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; align-items: flex-start; }
     .column { flex: 0 0 210px; background: var(--mat-sys-surface-container); border-radius: 12px; padding: 8px; }
+    @media (max-width: 599px) {
+      .columns { scroll-snap-type: x mandatory; }
+      .column { flex-basis: 80vw; scroll-snap-align: start; }
+    }
     .column header { display: flex; justify-content: space-between; font: var(--mat-sys-title-small); padding: 4px 6px 8px; }
     .count { background: var(--mat-sys-surface-container-highest); border-radius: 10px; padding: 0 8px; font-size: 12px; }
     .card { padding: 10px 12px; margin-bottom: 8px; border-left: 4px solid transparent; cursor: pointer; }
