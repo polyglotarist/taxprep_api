@@ -37,3 +37,4 @@ build/
 
 ### Uploaded documents (local storage) ###
 storage-data/
+.neon
