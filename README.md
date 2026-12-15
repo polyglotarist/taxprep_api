@@ -20,6 +20,24 @@ Small tax firms run tax season on email, paper and spreadsheets:
 
 TaxPrep gives the firm one place to run the work and gives clients a portal to upload documents, message their preparer, pay and track progress.
 
+## The client's journey
+
+A stranger can go from the public home page to a filed and paid return without staff typing in their data:
+
+| Step | Who | What happens |
+| --- | --- | --- |
+| 1. Find the firm | Visitor | Home page with how it works, services and starting prices |
+| 2. Ask for a price | Client | Creates an account, describes their situation, requests an estimate |
+| 3. Answer | Front desk | *New requests*: sends a fixed price (valid 30 days) and picks a preparer, or turns it down with a reason |
+| 4. Agree | Client | Accepts the price; the engagement opens at that price and the client signs the engagement letter |
+| 5. Documents | Client, preparer | Checklist, uploads, accept or reject |
+| 6. Prepare and review | Preparer, reviewer | The preparer enters the result (refund or tax owed); a second person reviews |
+| 7. Approve | Client | Sees the result and signs the return. **It can't be filed before that**, and a change after signing needs a new signature |
+| 8. File | Preparer | Marks it filed; the invoice is issued automatically |
+| 9. Pay | Client | Pays online and gets a receipt |
+
+Online payment uses two built-in test cards (one is always declined) in the `local` and `demo` profiles; no money moves and there is no field for a real card number. With `app.payments.test-mode` off (the default, `prod`) the portal says to pay at the office. A real provider would go behind `PaymentGateway`.
+
 ## Roles
 
 | Role | What they do |
@@ -27,8 +45,8 @@ TaxPrep gives the firm one place to run the work and gives clients a portal to u
 | `ADMIN` | Manages staff, the service catalog and firm settings; sees every report |
 | `PREPARER` | Works assigned returns, requests documents, writes notes |
 | `REVIEWER` | Checks finished returns; approves them or sends them back |
-| `FRONT_DESK` | Onboards clients, books appointments, records payments |
-| `CLIENT` | Portal: uploads documents, signs the engagement letter, messages the preparer, pays, tracks status |
+| `FRONT_DESK` | Answers estimate requests, onboards clients, books appointments, records payments |
+| `CLIENT` | Portal: uploads documents, signs the engagement letter, approves the finished return, messages the preparer, pays, tracks status |
 
 ## Features
 
@@ -36,8 +54,9 @@ TaxPrep gives the firm one place to run the work and gives clients a portal to u
 | --- | --- |
 | Service catalog | Services with a code, name and base fee: 1040, 1120, 1065, Schedule C, state return, extension, amended return, planning, audit support, bookkeeping |
 | Clients | Individual or business clients, contact details; SSN/EIN stored as last 4 digits only and shown masked; search; anonymise on request |
+| Sign-up and estimates | Public price list; clients create their own account (an email already on file is refused, never linked, because emails aren't verified); request, quote, accept, decline, expiry |
 | Engagements | Client + service + tax year + assigned preparer; no duplicate engagement for the same client, service and year; status flow `DRAFT → LETTER_SENT → SIGNED → AWAITING_DOCS → IN_PREP → IN_REVIEW → READY_TO_FILE → FILED → ACCEPTED / REJECTED` (or `CANCELED`) with a history of every change; due date April 15, or October 15 on extension |
-| Billing | Invoices from the service fee plus extra lines (extra schedules, rush), discounts, payments (card, cash, check), balance due. Payments are recorded, not processed |
+| Billing | Invoices from the service fee plus extra lines (extra schedules, rush), discounts, payments (card, cash, check), balance due. Filing issues the invoice; clients can pay it with a test card |
 | Documents | Required-documents checklist per engagement based on the service; client uploads; staff mark each item `RECEIVED → ACCEPTED` or `REJECTED` with a reason; percent complete |
 | Staff | Employees, roles, capacity and current workload; assign and reassign engagements |
 | Review | Preparer submits for review; reviewer approves or returns with comments; review queue |
@@ -200,6 +219,7 @@ This app follows the step-by-step structure of [LuxStay HMS](https://github.com/
 - [x] Step 16 – End-to-end tests
 - [x] Step 17 – Production Docker image and full local demo with Docker Compose
 - [x] Free public demo – Render + Neon, mobile layout, demo guardrails *(before AWS, at no cost)*
+- [x] Client journey – public home page, sign-up, estimates, approval before filing, test payments
 - [ ] Steps 18–20 – AWS infrastructure, deploy pipeline, release *(on hold until the end, to avoid AWS charges)*
 
 ## Commit convention

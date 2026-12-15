@@ -16,4 +16,7 @@ public interface StaffService {
 
     /** Throws 409 if the preparer is disabled, not a preparer, or already at capacity. */
     void checkCanTakeMore(AppUser preparer, int adding);
+
+    /** The same check as a yes or no. */
+    boolean canTakeMore(AppUser preparer, int adding);
 }

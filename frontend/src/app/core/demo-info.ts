@@ -7,6 +7,8 @@ export interface DemoInfo {
   nextResetAt: string | null;
   /** Largest upload the server accepts. */
   maxUploadMb: number;
+  /** Invoices can be paid online with a pretend card. */
+  testPayments: boolean;
 }
 
 /**
@@ -27,7 +29,7 @@ export class DemoInfoService {
     this.loaded = true;
     this.http.get<DemoInfo>('/api/v1/demo-info').subscribe({
       next: (info) => this.info.set(info),
-      error: () => this.info.set({ demo: false, nextResetAt: null, maxUploadMb: 10 }),
+      error: () => this.info.set({ demo: false, nextResetAt: null, maxUploadMb: 10, testPayments: false }),
     });
   }
 }

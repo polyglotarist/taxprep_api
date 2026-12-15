@@ -79,6 +79,11 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
               <a [routerLink]="['/engagements', d.engagement.extensionEngagementId]" data-testid="extension-link">{{ d.engagement.extensionLabel }}</a></div>
           }
           <div><span class="label">Quoted fee</span>{{ d.engagement.quotedFee | currency }}</div>
+          @if (d.engagement.resultAmount !== null) {
+            <div><span class="label">{{ d.engagement.resultAmount < 0 ? 'Tax owed' : 'Refund' }}</span>{{ abs(d.engagement.resultAmount) | currency }}
+              @if (d.engagement.returnSignedAt) { <div class="muted small" data-testid="return-signed">signed {{ d.engagement.returnSignedAt | date: 'MMM d, y' }}</div> }
+            </div>
+          }
           <div><span class="label">Preparer</span>
             @if (canAssign() && open()) {
               <mat-select class="preparer" [ngModel]="d.engagement.preparerId" (ngModelChange)="assign($event)"
@@ -127,6 +132,36 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
               <p class="muted">You submitted this return, so another reviewer has to check it.</p>
             } @else {
               <p class="muted">Waiting for a reviewer.</p>
+            }
+          </div>
+        }
+
+        @if (d.engagement.needsReturnSignature && d.engagement.status === 'IN_PREP' && canExtend()) {
+          <div class="review-box" data-testid="result-box">
+            <div><strong>What does the return say?</strong> Needed before review. The client sees it and signs before filing.</div>
+            <div class="result">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Result</mat-label>
+                <mat-select [(ngModel)]="resultKind" data-testid="result-kind">
+                  <mat-option value="refund">Refund</mat-option>
+                  <mat-option value="owed">Tax owed</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Amount</mat-label>
+                <span matTextPrefix>$&nbsp;</span>
+                <input matInput type="number" min="0" step="1" [(ngModel)]="resultAmount" data-testid="result-amount" />
+              </mat-form-field>
+              <button mat-stroked-button [disabled]="resultAmount === null || resultAmount < 0" (click)="saveResult(d.engagement)" data-testid="save-result">Save result</button>
+            </div>
+          </div>
+        }
+
+        @if (d.engagement.status === 'READY_TO_FILE' && d.engagement.needsReturnSignature && !d.engagement.returnSignedAt) {
+          <div class="review-box" data-testid="waiting-signature">
+            <div><strong>Waiting for the client's signature.</strong> They see the result in their portal and sign there. It can be filed after that.</div>
+            @if (canRecordSignature()) {
+              <div class="review-actions"><button mat-stroked-button (click)="paperSignature(d.engagement)" data-testid="paper-signature">Signed on paper</button></div>
             }
           </div>
         }
@@ -180,6 +215,8 @@ const BACKWARD: EngagementStatus[] = ['CANCELED', 'AWAITING_DOCS', 'IN_PREP', 'R
     .tabs { margin-top: 8px; }
     .review-box { margin: 16px 0; padding: 16px; border-radius: 12px; background: var(--mat-sys-primary-container); }
     .review-box .full { width: 100%; margin-top: 12px; }
+    .result { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+    .result mat-form-field { width: 160px; }
     .review-actions { display: flex; gap: 8px; margin-top: 8px; }
     .sent-back { display: flex; gap: 12px; margin: 16px 0; padding: 12px 16px; border-radius: 12px;
                  background: var(--mat-sys-error-container); color: var(--mat-sys-on-error-container); }
@@ -229,6 +266,9 @@ export class EngagementDetail {
     return d?.engagement.status === 'IN_PREP' && last?.decision === 'RETURNED' ? last : null;
   });
   protected reviewComments = '';
+  protected resultKind: 'refund' | 'owed' = 'refund';
+  protected resultAmount: number | null = null;
+  protected readonly canRecordSignature = computed(() => this.auth.hasAnyRole('ADMIN', 'FRONT_DESK', 'PREPARER'));
   protected readonly canExtend = computed(() => this.auth.hasAnyRole('ADMIN', 'PREPARER'));
 
   constructor() {
@@ -252,7 +292,13 @@ export class EngagementDetail {
       ),
       reviews: this.reviewApi.rounds(id),
     }).subscribe({
-      next: (d) => { this.detail.set(d); this.error.set(null); },
+      next: (d) => {
+        const amount = d.engagement.resultAmount;
+        this.resultAmount = amount === null ? null : Math.abs(amount);
+        this.resultKind = amount !== null && amount < 0 ? 'owed' : 'refund';
+        this.detail.set(d);
+        this.error.set(null);
+      },
       error: (e) => this.error.set(e.status === 404 ? 'This engagement does not exist.' : 'Could not load the engagement.'),
     });
     if (this.canAssign()) {
@@ -267,12 +313,32 @@ export class EngagementDetail {
   }
 
   protected moves(e: Engagement): EngagementStatus[] {
-    return e.status === 'IN_REVIEW' ? e.allowedNextStatuses.filter((s) => s === 'CANCELED') : e.allowedNextStatuses;
+    if (e.status === 'IN_REVIEW') return e.allowedNextStatuses.filter((s) => s === 'CANCELED');
+    // Offer only what the server will accept: review needs the result, filing needs the client's signature
+    return e.allowedNextStatuses.filter((s) => !(e.needsReturnSignature
+      && ((s === 'IN_REVIEW' && e.resultAmount === null) || (s === 'FILED' && !e.returnSignedAt))));
+  }
+
+  protected readonly abs = Math.abs;
+
+  protected saveResult(e: Engagement): void {
+    const amount = Number(this.resultAmount) * (this.resultKind === 'owed' ? -1 : 1);
+    this.engagements.setResult(e.id, amount).subscribe({
+      next: () => { this.notify.ok('Result saved'); this.reload(); },
+      error: (err) => this.notify.error(err),
+    });
+  }
+
+  protected paperSignature(e: Engagement): void {
+    this.engagements.paperSignature(e.id).subscribe({
+      next: () => { this.notify.ok('Signature recorded: ready to file'); this.reload(); },
+      error: (err) => this.notify.error(err),
+    });
   }
 
   protected approve(e: Engagement): void {
     this.reviewApi.approve(e.id, this.reviewComments.trim() || null).subscribe({
-      next: () => { this.reviewComments = ''; this.notify.ok('Approved: ready to file'); this.reload(); },
+      next: () => { this.reviewComments = ''; this.notify.ok(e.needsReturnSignature ? 'Approved: waiting for the client to sign' : 'Approved: ready to file'); this.reload(); },
       error: (err) => this.notify.error(err),
     });
   }

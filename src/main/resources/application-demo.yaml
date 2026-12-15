@@ -26,6 +26,8 @@ spring:
 
 app:
   demo-data: true
+  payments:
+    test-mode: true          # clients "pay" with built-in test cards; no money moves
   demo:
     reset-after: ${APP_DEMO_RESET_AFTER:PT24H}
   storage:

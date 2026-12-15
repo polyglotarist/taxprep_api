@@ -141,6 +141,13 @@ public class StaffServiceImpl implements StaffService {
         }
     }
 
+    @Override
+    public boolean canTakeMore(AppUser preparer, int adding) {
+        Integer capacity = preparer.getCapacity();
+        return preparer.getRole() == Role.PREPARER && preparer.isEnabled()
+            && (capacity == null || openCount(preparer) + adding <= capacity);
+    }
+
     private void requireAnotherAdmin(AppUser user) {
         if (user.getRole() == Role.ADMIN && user.isEnabled()
                 && userRepository.findByRoleInOrderByEmailAsc(EnumSet.of(Role.ADMIN)).stream()

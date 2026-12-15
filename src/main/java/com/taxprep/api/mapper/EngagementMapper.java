@@ -22,6 +22,7 @@ public interface EngagementMapper {
     @Mapping(target = "originalDueDate", expression = "java(originalDueDate(engagement))")
     @Mapping(target = "extendsEngagementId", source = "extendsEngagement.id")
     @Mapping(target = "extendsLabel", expression = "java(label(engagement.getExtendsEngagement()))")
+    @Mapping(target = "needsReturnSignature", expression = "java(engagement.getService().needsReturnSignature())")
     @Mapping(target = "extensionEngagementId", ignore = true)
     @Mapping(target = "extensionLabel", ignore = true)
     EngagementResponse toResponse(Engagement engagement);

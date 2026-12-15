@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { Role } from './models';
 
@@ -8,6 +8,9 @@ export const authGuard: CanActivateFn = (_route, state) => {
   return auth.isLoggedIn() ? true : inject(Router).createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
 };
 
+/** The public front page is for visitors; signed-in people go to their own start page. */
+export const signedOut: CanMatchFn = () => !inject(AuthService).isLoggedIn();
+
 export function roleGuard(...roles: Role[]): CanActivateFn {
   return () => {
     const auth = inject(AuthService);
@@ -15,7 +18,7 @@ export function roleGuard(...roles: Role[]): CanActivateFn {
   };
 }
 
-/** Staff go to the board; clients will get their own portal page. */
+/** Staff go to the board, clients to their portal. */
 export const homeRedirect: CanActivateFn = () => {
   const auth = inject(AuthService);
   return inject(Router).createUrlTree([auth.hasAnyRole('CLIENT') ? '/portal' : '/board']);

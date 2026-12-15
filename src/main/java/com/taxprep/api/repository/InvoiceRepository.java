@@ -1,5 +1,7 @@
 package com.taxprep.api.repository;
 
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import com.taxprep.api.entity.Invoice;
 import com.taxprep.api.enums.InvoiceStatus;
 import org.springframework.data.domain.Page;
@@ -21,6 +23,15 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
         where i.engagement.id = :engagementId and i.status <> com.taxprep.api.enums.InvoiceStatus.VOID
         """)
     boolean existsLiveForEngagement(@Param("engagementId") Long engagementId);
+
+    Optional<Invoice> findFirstByEngagementIdAndStatusNot(Long engagementId, InvoiceStatus status);
+
+    boolean existsByIdAndEngagementClientId(Long id, Long clientId);
+
+    /** Locks the invoice, so two payments at the same moment can't both be taken against the same balance. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from Invoice i where i.id = :id")
+    Optional<Invoice> findForPayment(@Param("id") Long id);
 
     @Override
     @EntityGraph(attributePaths = {"engagement", "engagement.client", "engagement.service"})

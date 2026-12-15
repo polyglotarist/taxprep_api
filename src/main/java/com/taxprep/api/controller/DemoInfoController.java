@@ -17,11 +17,14 @@ public class DemoInfoController {
     /** Present only with the demo profile. */
     private final ObjectProvider<DemoReset> demoReset;
     private final long maxUploadMb;
+    private final boolean testPayments;
 
     public DemoInfoController(ObjectProvider<DemoReset> demoReset,
-                              @Value("${spring.servlet.multipart.max-file-size:10MB}") DataSize maxFileSize) {
+                              @Value("${spring.servlet.multipart.max-file-size:10MB}") DataSize maxFileSize,
+                              @Value("${app.payments.test-mode:false}") boolean testPayments) {
         this.demoReset = demoReset;
         this.maxUploadMb = maxFileSize.toMegabytes();
+        this.testPayments = testPayments;
     }
 
     @GetMapping("/api/v1/demo-info")
@@ -29,7 +32,7 @@ public class DemoInfoController {
     public DemoInfoResponse info() {
         DemoReset reset = demoReset.getIfAvailable();
         return reset == null
-            ? new DemoInfoResponse(false, null, maxUploadMb)
-            : new DemoInfoResponse(true, reset.nextResetAt(), maxUploadMb);
+            ? new DemoInfoResponse(false, null, maxUploadMb, testPayments)
+            : new DemoInfoResponse(true, reset.nextResetAt(), maxUploadMb, testPayments);
     }
 }

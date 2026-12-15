@@ -6,7 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { problemMessage } from '../../core/problem';
 import { DemoInfoService } from '../../core/demo-info';
@@ -23,7 +23,7 @@ const DEMO_LOGINS = [
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule, MatCardModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule],
+  imports: [RouterLink, ReactiveFormsModule, MatCardModule, MatFormFieldModule, MatInputModule, MatButtonModule, MatIconModule, MatProgressBarModule],
   template: `
     <div class="wrap">
       <mat-card class="card" appearance="outlined">
@@ -48,6 +48,7 @@ const DEMO_LOGINS = [
             }
             <button mat-flat-button type="submit" [disabled]="form.invalid || busy()" data-testid="sign-in">Sign in</button>
           </form>
+          <p class="new muted">New here? <a routerLink="/sign-up" data-testid="to-sign-up">Create an account</a> · <a routerLink="/">Home</a></p>
           <div class="demo">
             <p class="muted">Try it: tap a role to sign in with a made-up account.</p>
             <div class="demo-logins">
@@ -78,6 +79,7 @@ const DEMO_LOGINS = [
     .logo { color: var(--mat-sys-primary); font-size: 40px; width: 40px; height: 40px; }
     form { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; }
     .error { color: var(--mat-sys-error); margin: 0 0 12px; }
+    .new { margin: 16px 0 0; text-align: center; }
     .demo { margin-top: 16px; border-top: 1px solid var(--mat-sys-outline-variant); padding-top: 12px; }
     .demo p { margin: 0 0 8px; }
     .demo-logins { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

@@ -1,5 +1,7 @@
 package com.taxprep.api.service.impl;
 
+import java.math.BigDecimal;
+import com.taxprep.api.service.InvoiceService;
 import com.taxprep.api.dto.request.CreateEngagementRequest;
 import com.taxprep.api.dto.response.EngagementResponse;
 import com.taxprep.api.dto.response.StatusChangeResponse;
@@ -60,12 +62,25 @@ public class EngagementServiceImpl implements EngagementService {
     private final DueDateCalculator dueDates;
     private final StaffService staffService;
     private final ReviewRoundRepository reviewRoundRepository;
+    private final InvoiceService invoiceService;
     private final EngagementMapper mapper;
     private final Clock clock;
 
     @Override
     @Transactional
     public EngagementResponse create(CreateEngagementRequest request, String actor) {
+        return mapper.toResponse(open(request, null, actor));
+    }
+
+    @Override
+    @Transactional
+    public EngagementResponse openFromEstimate(CreateEngagementRequest request, BigDecimal fee, String actor) {
+        Engagement engagement = open(request, fee, actor);
+        return move(engagement, EngagementStatus.LETTER_SENT, "Estimate accepted by the client; engagement letter sent", actor);
+    }
+
+    /** @param agreedFee the price the client accepted, or null for the catalog price */
+    private Engagement open(CreateEngagementRequest request, BigDecimal agreedFee, String actor) {
         Client client = clientRepository.findById(request.clientId())
             .orElseThrow(() -> new ResourceNotFoundException("Client", request.clientId()));
         TaxService service = serviceRepository.findById(request.serviceId())
@@ -97,7 +112,7 @@ public class EngagementServiceImpl implements EngagementService {
         engagement.setService(service);
         engagement.setTaxYear(request.taxYear());
         engagement.setStatus(EngagementStatus.DRAFT);
-        engagement.setQuotedFee(service.getBaseFee());
+        engagement.setQuotedFee(agreedFee != null ? agreedFee : service.getBaseFee());
         engagement.setNotes(request.notes());
         engagement.setDueDate(dueDates.dueDate(service.getCode(), service.getCategory().getCode(),
             request.taxYear(), false));
@@ -115,7 +130,7 @@ public class EngagementServiceImpl implements EngagementService {
         documentService.createChecklist(saved);
         log.info("Engagement {} created: client {}, {} {}", saved.getId(), client.getId(), service.getCode(),
             request.taxYear());
-        return mapper.toResponse(saved);
+        return saved;
     }
 
     @Override
@@ -126,7 +141,8 @@ public class EngagementServiceImpl implements EngagementService {
                 r.serviceName(), r.taxYear(), r.preparerId(), r.preparerEmail(), r.preparerName(), r.status(),
                 r.allowedNextStatuses(), r.extensionFiled(), r.dueDate(), r.quotedFee(), r.notes(), r.signedAt(),
                 r.filedAt(), r.createdAt(), r.originalDueDate(), r.extendsEngagementId(), r.extendsLabel(),
-                ext.getId(), ext.getService().getCode() + " · " + ext.getStatus()))
+                ext.getId(), ext.getService().getCode() + " · " + ext.getStatus(),
+                r.resultAmount(), r.needsReturnSignature(), r.returnSignedAt(), r.returnSignedBy()))
             .orElse(r);
     }
 
@@ -173,6 +189,18 @@ public class EngagementServiceImpl implements EngagementService {
                 throw new BusinessRuleException(open + " required document(s) are not accepted or waived yet");
             }
         }
+        boolean needsSignature = engagement.getService().needsReturnSignature();
+        if (target == EngagementStatus.IN_REVIEW && needsSignature && engagement.getResultAmount() == null) {
+            throw new BusinessRuleException("Enter the result of the return (refund or tax owed) before sending it to review");
+        }
+        if (target == EngagementStatus.FILED && needsSignature && engagement.getReturnSignedAt() == null) {
+            throw new BusinessRuleException("The client has to sign the return before it can be filed");
+        }
+        if (target == EngagementStatus.IN_PREP) {
+            // Whatever changes now, the client has to approve the new version
+            engagement.setReturnSignedAt(null);
+            engagement.setReturnSignedBy(null);
+        }
         engagement.setStatus(target);
         Instant now = clock.instant();
         if (target == EngagementStatus.SIGNED) {
@@ -180,6 +208,7 @@ public class EngagementServiceImpl implements EngagementService {
         }
         if (target == EngagementStatus.FILED) {
             engagement.setFiledAt(now);
+            invoiceService.issueForFiledWork(engagement);
         }
         Engagement extended = engagement.getExtendsEngagement();
         if (extended != null && target == EngagementStatus.FILED) {
@@ -208,6 +237,38 @@ public class EngagementServiceImpl implements EngagementService {
         round.setSubmittedBy(actor);
         round.setSubmittedAt(now);
         reviewRoundRepository.save(round);
+    }
+
+    @Override
+    @Transactional
+    public EngagementResponse setResult(Long id, BigDecimal amount) {
+        Engagement engagement = find(id);
+        if (!engagement.getService().needsReturnSignature()) {
+            throw new BusinessRuleException("Service " + engagement.getService().getCode() + " has no refund or tax owed");
+        }
+        if (engagement.getStatus() != EngagementStatus.IN_PREP) {
+            throw new BusinessRuleException("The result can only change while the return is in preparation");
+        }
+        engagement.setResultAmount(amount);
+        log.info("Engagement {} result entered", id);
+        return mapper.toResponse(engagement);
+    }
+
+    @Override
+    @Transactional
+    public EngagementResponse signReturn(Long id, String note, String actor) {
+        Engagement engagement = find(id);
+        if (engagement.getStatus() != EngagementStatus.READY_TO_FILE || !engagement.getService().needsReturnSignature()) {
+            throw new BusinessRuleException("There is no finished return waiting for a signature");
+        }
+        if (engagement.getReturnSignedAt() != null) {
+            throw new BusinessRuleException("This return is already signed");
+        }
+        engagement.setReturnSignedAt(clock.instant());
+        engagement.setReturnSignedBy(actor);
+        record(id, engagement.getStatus(), engagement.getStatus(), actor, note);
+        log.info("Engagement {} return signed", id);
+        return mapper.toResponse(engagement);
     }
 
     @Override

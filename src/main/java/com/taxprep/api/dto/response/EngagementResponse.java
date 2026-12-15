@@ -34,5 +34,11 @@ public record EngagementResponse(
     String extendsLabel,
     /** For a return: its live extension engagement, if any. */
     Long extensionEngagementId,
-    String extensionLabel) {
+    String extensionLabel,
+    /** What the return says: positive = refund, negative = tax owed; null until the preparer enters it. */
+    BigDecimal resultAmount,
+    /** Whether the client must approve this return before it can be filed. */
+    boolean needsReturnSignature,
+    Instant returnSignedAt,
+    String returnSignedBy) {
 }

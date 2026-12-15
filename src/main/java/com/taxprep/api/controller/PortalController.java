@@ -1,5 +1,8 @@
 package com.taxprep.api.controller;
 
+import com.taxprep.api.dto.request.RequestEstimateRequest;
+import com.taxprep.api.dto.response.portal.PortalEstimateResponse;
+import com.taxprep.api.dto.request.PayInvoiceRequest;
 import com.taxprep.api.dto.request.MessageRequest;
 import com.taxprep.api.dto.request.PortalBookingRequest;
 import com.taxprep.api.dto.response.portal.PortalAppointmentResponse;
@@ -60,6 +63,46 @@ public class PortalController {
     public PortalEngagementResponse sign(@PathVariable Long id, @Valid @RequestBody SignLetterRequest request,
                                          @Parameter(hidden = true) Authentication auth) {
         return portal.signLetter(auth.getName(), id, request.fullName());
+    }
+
+    @PostMapping("/engagements/{id}/sign-return")
+    @Operation(summary = "Approve the finished return by typing my full name, so it can be filed")
+    public PortalEngagementResponse signReturn(@PathVariable Long id, @Valid @RequestBody SignLetterRequest request,
+                                               @Parameter(hidden = true) Authentication auth) {
+        return portal.signReturn(auth.getName(), id, request.fullName());
+    }
+
+    @GetMapping("/estimates")
+    @Operation(summary = "The prices I asked for, newest first")
+    public List<PortalEstimateResponse> estimates(@Parameter(hidden = true) Authentication auth) {
+        return portal.estimates(auth.getName());
+    }
+
+    @PostMapping("/estimates")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Ask what a service would cost me")
+    public PortalEstimateResponse requestEstimate(@Valid @RequestBody RequestEstimateRequest request,
+                                                  @Parameter(hidden = true) Authentication auth) {
+        return portal.requestEstimate(auth.getName(), request);
+    }
+
+    @PostMapping("/estimates/{id}/accept")
+    @Operation(summary = "Accept the price: opens the engagement and sends me the letter to sign")
+    public PortalEstimateResponse acceptEstimate(@PathVariable Long id, @Parameter(hidden = true) Authentication auth) {
+        return portal.acceptEstimate(auth.getName(), id);
+    }
+
+    @PostMapping("/estimates/{id}/decline")
+    @Operation(summary = "Turn the price down, or withdraw my request")
+    public PortalEstimateResponse declineEstimate(@PathVariable Long id, @Parameter(hidden = true) Authentication auth) {
+        return portal.declineEstimate(auth.getName(), id);
+    }
+
+    @PostMapping("/invoices/{id}/pay")
+    @Operation(summary = "Pay the whole balance with a test card (no money moves)")
+    public PortalInvoiceResponse pay(@PathVariable Long id, @Valid @RequestBody PayInvoiceRequest request,
+                                     @Parameter(hidden = true) Authentication auth) {
+        return portal.pay(auth.getName(), id, request.card());
     }
 
     @GetMapping("/engagements/{id}/documents")

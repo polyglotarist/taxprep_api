@@ -1,5 +1,8 @@
 package com.taxprep.api.service;
 
+import com.taxprep.api.dto.request.RequestEstimateRequest;
+import com.taxprep.api.dto.response.portal.PortalEstimateResponse;
+import com.taxprep.api.enums.TestCard;
 import com.taxprep.api.dto.response.MessageResponse;
 import com.taxprep.api.dto.response.portal.PortalAppointmentResponse;
 import com.taxprep.api.dto.response.portal.PortalDocumentResponse;
@@ -18,6 +21,12 @@ public interface PortalService {
     PortalProfileResponse me(String loginEmail);
     List<PortalEngagementResponse> engagements(String loginEmail);
     PortalEngagementResponse signLetter(String loginEmail, Long engagementId, String fullName);
+    PortalEngagementResponse signReturn(String loginEmail, Long engagementId, String fullName);
+    List<PortalEstimateResponse> estimates(String loginEmail);
+    PortalEstimateResponse requestEstimate(String loginEmail, RequestEstimateRequest request);
+    PortalEstimateResponse acceptEstimate(String loginEmail, Long estimateId);
+    PortalEstimateResponse declineEstimate(String loginEmail, Long estimateId);
+    PortalInvoiceResponse pay(String loginEmail, Long invoiceId, TestCard card);
     List<PortalDocumentResponse> documents(String loginEmail, Long engagementId);
     PortalDocumentResponse upload(String loginEmail, Long documentId, MultipartFile file);
     DocumentService.StoredFile download(String loginEmail, Long documentId);

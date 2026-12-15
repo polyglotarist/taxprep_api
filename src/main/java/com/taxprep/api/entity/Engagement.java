@@ -52,6 +52,15 @@ public class Engagement extends BaseEntity {
 
     private Instant filedAt;
 
+    /** What the finished return says: positive = refund, negative = tax owed. */
+    @Column(precision = 12, scale = 2)
+    private BigDecimal resultAmount;
+
+    /** When the client approved the finished return (Form 8879 in real life), and which login recorded it. */
+    private Instant returnSignedAt;
+
+    private String returnSignedBy;
+
     /** For an extension engagement (Form 4868 / 7004): the return it extends. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "extends_engagement_id")
