@@ -23,7 +23,7 @@ import { problemMessage } from '../../core/problem';
         @if (busy()) { <mat-progress-bar mode="indeterminate" /> }
         <mat-card-content>
           <a mat-button routerLink="/" class="back"><mat-icon>arrow_back</mat-icon>Home</a>
-          <h1>Create your account</h1>
+          <h1>Sign up as a new client</h1>
           <p class="muted">Next, you tell us what you need and we reply with a price. No payment now.</p>
           <form [formGroup]="form" (ngSubmit)="submit()">
             <mat-button-toggle-group [value]="type()" (change)="setType($event.value)" aria-label="Who is this for?" hideSingleSelectionIndicator>
@@ -62,7 +62,7 @@ import { problemMessage } from '../../core/problem';
               @if (form.controls.password.invalid) { <mat-error>At least 8 characters with a letter and a number</mat-error> }
             </mat-form-field>
             @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-            <button mat-flat-button type="submit" [disabled]="busy()" data-testid="su-submit">Create account</button>
+            <button mat-flat-button type="submit" [disabled]="busy()" data-testid="su-submit">Sign up</button>
           </form>
           <p class="foot muted">Already a client? <a routerLink="/login">Sign in</a></p>
           @if (demo.info()?.demo) {

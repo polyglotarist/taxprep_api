@@ -6,7 +6,7 @@ const STAFF = ['ADMIN', 'PREPARER', 'REVIEWER', 'FRONT_DESK'] as const;
 
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./features/login/login').then((m) => m.Login), title: 'Sign in · TaxPrep' },
-  { path: 'sign-up', loadComponent: () => import('./features/sign-up/sign-up').then((m) => m.SignUp), title: 'Create account · TaxPrep' },
+  { path: 'sign-up', loadComponent: () => import('./features/sign-up/sign-up').then((m) => m.SignUp), title: 'Sign up · TaxPrep' },
   {
     path: '',
     pathMatch: 'full',

@@ -27,7 +27,7 @@ const STEPS = [
       <mat-icon class="logo">receipt_long</mat-icon><span class="brand">TaxPrep</span>
       <span class="spacer"></span>
       <a mat-button routerLink="/login" data-testid="home-sign-in">Sign in</a>
-      <a mat-flat-button routerLink="/sign-up" class="wide-only">Create account</a>
+      <a mat-flat-button routerLink="/sign-up" data-testid="home-sign-up">Sign up</a>
     </header>
     @if (demo.info()?.demo) {
       <p class="demo" data-testid="home-demo"><mat-icon>science</mat-icon>
@@ -39,7 +39,7 @@ const STEPS = [
         <h1>Your taxes, done by people you can reach</h1>
         <p>Get a fixed price before you commit, send your documents from your phone, and follow your return until it is filed.</p>
         <div class="cta">
-          <a mat-flat-button routerLink="/sign-up" data-testid="get-estimate">Get an estimate</a>
+          <a mat-flat-button routerLink="/sign-up" data-testid="get-estimate">Sign up and get an estimate</a>
           <a mat-button routerLink="/login">I already have an account</a>
         </div>
       </section>
@@ -100,7 +100,7 @@ const STEPS = [
     .service p { margin: 0 0 12px; font-size: 13px; line-height: 1.45; flex: 1; }
     .foot { display: flex; align-items: center; justify-content: space-between; }
     .foot a { margin-right: -8px; }
-    @media (max-width: 599px) { .wide-only { display: none; } .hero { padding: 40px 0 24px; } .demo { align-items: flex-start; } }
+    @media (max-width: 599px) { .hero { padding: 40px 0 24px; } .demo { align-items: flex-start; } }
   `,
 })
 export class Home {
