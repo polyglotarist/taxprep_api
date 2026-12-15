@@ -156,6 +156,9 @@ class ClientJourneyIT {
 
         // 7. Preparation, review (sent back once), filing, acceptance
         move(preparer, engagementId, "IN_PREP", 200);
+        move(preparer, engagementId, "IN_REVIEW", 409);                  // the result is missing
+        as(preparer).body(Map.of("amount", 1840)).patch("/engagements/" + engagementId + "/result")
+            .then().statusCode(200).body("resultAmount", equalTo(1840));
         move(preparer, engagementId, "IN_REVIEW", 200);
         move(reviewer, engagementId, "READY_TO_FILE", 409);              // only through the review actions
         as(preparer).body(Map.of()).post("/engagements/" + engagementId + "/review/approve")
@@ -175,10 +178,8 @@ class ClientJourneyIT {
             .body("decision", equalTo(List.of("RETURNED", "APPROVED")))
             .body("[0].comments", equalTo("Missing the 1099-INT interest"))
             .body("[1].reviewedBy", equalTo("reviewer@taxprep.test"));
-        move(preparer, engagementId, "FILED", 200);
-        move(preparer, engagementId, "ACCEPTED", 200);
 
-        // 8. Billing: the client only sees the invoice once it is issued, and sees it paid
+        // 8. Billing: the draft is hidden from the client; filing needs their signature and issues the invoice
         long invoiceId = as(desk).body(Map.of("engagementId", engagementId))
             .post("/invoices")
             .then().statusCode(201)
@@ -187,7 +188,10 @@ class ClientJourneyIT {
             .post("/invoices/" + invoiceId + "/lines")
             .then().statusCode(200).body("total", equalTo(335.0f));
         as(client).get("/portal/invoices").then().statusCode(200).body("$", hasSize(0));
-        as(desk).post("/invoices/" + invoiceId + "/issue").then().statusCode(200);
+        move(preparer, engagementId, "FILED", 409);
+        as(desk).post("/engagements/" + engagementId + "/paper-signature").then().statusCode(200);
+        move(preparer, engagementId, "FILED", 200);
+        move(preparer, engagementId, "ACCEPTED", 200);
         as(client).get("/portal/invoices").then().body("[0].balance", equalTo(335.0f));
         as(desk).body(Map.of("amount", 200, "method", "CARD", "reference", "4242"))
             .post("/invoices/" + invoiceId + "/payments").then().statusCode(200).body("status", equalTo("ISSUED"));

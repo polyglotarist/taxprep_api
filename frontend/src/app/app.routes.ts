@@ -1,11 +1,19 @@
 import { Routes } from '@angular/router';
-import { authGuard, homeRedirect, roleGuard } from './core/auth.guard';
+import { authGuard, homeRedirect, roleGuard, signedOut } from './core/auth.guard';
 import { Shell } from './layout/shell';
 
 const STAFF = ['ADMIN', 'PREPARER', 'REVIEWER', 'FRONT_DESK'] as const;
 
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./features/login/login').then((m) => m.Login), title: 'Sign in · TaxPrep' },
+  { path: 'sign-up', loadComponent: () => import('./features/sign-up/sign-up').then((m) => m.SignUp), title: 'Create account · TaxPrep' },
+  {
+    path: '',
+    pathMatch: 'full',
+    canMatch: [signedOut],
+    loadComponent: () => import('./features/home/home').then((m) => m.Home),
+    title: 'TaxPrep · Tax returns at a fixed price',
+  },
   {
     path: '',
     component: Shell,
@@ -17,6 +25,12 @@ export const routes: Routes = [
         canActivate: [roleGuard(...STAFF)],
         loadComponent: () => import('./features/board/board').then((m) => m.Board),
         title: 'Engagement board · TaxPrep',
+      },
+      {
+        path: 'requests',
+        canActivate: [roleGuard('ADMIN', 'FRONT_DESK')],
+        loadComponent: () => import('./features/requests/request-list').then((m) => m.RequestList),
+        title: 'New requests · TaxPrep',
       },
       {
         path: 'clients',

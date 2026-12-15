@@ -9,6 +9,7 @@ import java.util.Set;
  * DRAFT → LETTER_SENT → SIGNED → AWAITING_DOCS → IN_PREP → IN_REVIEW → READY_TO_FILE → FILED → ACCEPTED
  *                                     ↑______________|  ↑_______|                         ↓
  *                                                     ↑______________________________ REJECTED
+ * READY_TO_FILE waits for the client to sign the return; it goes back to IN_PREP if they want a change.
  * Any status before READY_TO_FILE can go to CANCELED.
  * </pre>
  */
@@ -23,7 +24,7 @@ public enum EngagementStatus {
             case AWAITING_DOCS -> EnumSet.of(IN_PREP, CANCELED);
             case IN_PREP -> EnumSet.of(IN_REVIEW, AWAITING_DOCS, CANCELED);
             case IN_REVIEW -> EnumSet.of(READY_TO_FILE, IN_PREP, CANCELED);
-            case READY_TO_FILE -> EnumSet.of(FILED);
+            case READY_TO_FILE -> EnumSet.of(FILED, IN_PREP);
             case FILED -> EnumSet.of(ACCEPTED, REJECTED);
             case REJECTED -> EnumSet.of(IN_PREP);
             case ACCEPTED, CANCELED -> EnumSet.noneOf(EngagementStatus.class);

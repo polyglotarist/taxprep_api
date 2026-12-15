@@ -1,5 +1,5 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -9,14 +9,18 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { forkJoin } from 'rxjs';
-import { DOCUMENT_TYPE_LABELS, Message, PortalAppointment, PortalDocument, PortalEngagement, PortalInvoice, PortalProfile } from '../../core/models';
+import { DOCUMENT_TYPE_LABELS, Message, PortalAppointment, PortalDocument, PortalEngagement, PortalEstimate, PortalInvoice, PortalProfile } from '../../core/models';
+import { EstimateApi } from '../../core/estimate-api';
 import { PortalApi } from '../../core/portal-api';
 import { firmDay, firmTime, FIRM_ZONE_LABEL, nextBusinessDay } from '../../core/firm-time';
 import { MessageThread } from '../../shared/message-thread';
 import { SlotPicker } from '../../shared/slot-picker';
 import { MatSelectModule } from '@angular/material/select';
 import { Notify } from '../../shared/notify';
-import { actionFor, headline, STAGES, stageIndex } from './portal-logic';
+import { EstimatesPanel } from './estimates-panel';
+import { PayBox } from './pay-box';
+import { actionFor, demoTip, headline, isAdvisory, resultLabel, stageIndex, stagesFor, waitingForClientFirst } from './portal-logic';
+import { samplePdf } from './sample-file';
 import { DemoInfoService } from '../../core/demo-info';
 
 
@@ -32,13 +36,19 @@ interface Booking {
 @Component({
   selector: 'app-portal-home',
   imports: [CurrencyPipe, DatePipe, FormsModule, MatCardModule, MatButtonModule, MatIconModule, MatExpansionModule,
-    MatFormFieldModule, MatInputModule, MatProgressBarModule, MessageThread, SlotPicker, MatSelectModule],
+    MatFormFieldModule, MatInputModule, MatProgressBarModule, MessageThread, SlotPicker, MatSelectModule, EstimatesPanel, PayBox],
   template: `
     <div class="page portal">
       @if (!profile()) { <mat-progress-bar mode="indeterminate" /> }
       @if (profile(); as me) {
-        <h1 class="hello">Hello, {{ me.firstName }}</h1>
-        <p class="muted">Here is where each of your returns stands and anything we need from you.</p>
+        @if (engagements().length) {
+          <h1 class="hello">Hello, {{ me.firstName }}</h1>
+          <p class="muted">Here is where each of your returns stands and anything we need from you.</p>
+        } @else {
+          <h1 class="hello">Welcome, {{ me.firstName }}</h1>
+          <p class="muted">Tell us what you need, we reply with a price, and you decide. You pay only after the work is done.</p>
+        }
+        <app-estimates-panel [estimates]="estimates()" [newClient]="!engagements().length" [preselect]="service()" (changed)="load()" />
       }
 
       @if (appointments().length) {
@@ -59,7 +69,7 @@ interface Booking {
 
       <input #picker type="file" accept="application/pdf,image/jpeg,image/png" hidden (change)="upload($event)" />
 
-      @for (e of engagements(); track e.id) {
+      @for (e of ordered(); track e.id) {
         <mat-card appearance="outlined" class="engagement" data-testid="portal-engagement">
           <div class="top">
             <div>
@@ -71,10 +81,10 @@ interface Booking {
             </div>
           </div>
 
-          <ol class="stepper" [attr.aria-label]="'Progress: ' + stages[stage(e)]">
-            @for (s of stages; track s; let i = $index) {
-              <li [class.done]="i < stage(e) || e.status === 'ACCEPTED'" [class.current]="i === stage(e) && e.status !== 'ACCEPTED'">
-                <span class="dot">@if (i < stage(e) || e.status === 'ACCEPTED') { <mat-icon>check</mat-icon> } @else { {{ i + 1 }} }</span>
+          <ol class="stepper" [attr.aria-label]="'Progress: ' + (stages(e)[stage(e)] ?? 'done')">
+            @for (s of stages(e); track s; let i = $index) {
+              <li [class.done]="i < stage(e)" [class.current]="i === stage(e)">
+                <span class="dot">@if (i < stage(e)) { <mat-icon>check</mat-icon> } @else { {{ i + 1 }} }</span>
                 <span class="label">{{ s }}</span>
               </li>
             }
@@ -84,7 +94,15 @@ interface Booking {
 
           @if (action(e) === 'sign') {
             <div class="sign">
-              <p class="small">By typing your full name you agree to the engagement letter for this service.</p>
+              <div class="letter">
+                <strong>Engagement letter</strong>
+                <p>We will {{ isAdvisory(e.serviceCode) ? 'provide' : 'prepare' }} your {{ e.taxYear }} {{ e.serviceName }} from the information and documents you give us, for a fee of
+                  {{ e.quotedFee | currency }}. If the work turns out to be more than we agreed, we ask you before we continue.</p>
+                <p>You are responsible for giving us complete and correct information. We keep it confidential.
+                  @if (isAdvisory(e.serviceCode)) { The fee is due when the work is done. }
+                  @else { We file nothing until you have seen the result and signed the return. The fee is due after filing. }</p>
+              </div>
+              <p class="small">Typing your full name is your signature under this letter.</p>
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
                 <mat-label>Your full name</mat-label>
                 <input matInput [(ngModel)]="signature[e.id]" [placeholder]="(profile()?.firstName ?? '') + ' ' + (profile()?.lastName ?? '')"
@@ -92,6 +110,31 @@ interface Booking {
               </mat-form-field>
               <button mat-flat-button [disabled]="!signature[e.id]?.trim()" (click)="sign(e)" data-testid="sign">Sign</button>
             </div>
+          }
+
+          @if (action(e) === 'approve') {
+            <div class="sign" data-testid="approve-return">
+              <div class="result">
+                <div class="small">{{ resultLabel(e.resultAmount ?? 0) }}</div>
+                @if (e.resultAmount) { <div class="amount" [class.owed]="e.resultAmount < 0" data-testid="result">{{ abs(e.resultAmount) | currency }}</div> }
+              </div>
+              <p class="small">By typing your full name you confirm that the information you gave us is true and complete, and you allow us to
+                file this return. Not sure about something? Write to us under Messages first.</p>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Your full name</mat-label>
+                <input matInput [(ngModel)]="signature[e.id]" [placeholder]="(profile()?.firstName ?? '') + ' ' + (profile()?.lastName ?? '')"
+                       data-testid="return-signature" />
+              </mat-form-field>
+              <button mat-flat-button [disabled]="!signature[e.id]?.trim()" (click)="signReturn(e)" data-testid="sign-return">Sign and file</button>
+            </div>
+          } @else if (e.resultAmount !== null && e.returnSignedAt) {
+            <p class="muted small">{{ resultLabel(e.resultAmount) }}@if (e.resultAmount) {: {{ abs(e.resultAmount) | currency }}} · signed {{ e.returnSignedAt | date: 'MMMM d, y' }}</p>
+          }
+
+          @if (action(e) === 'pay') { <app-pay-box [invoice]="invoiceOf(e)!" (paid)="load()" /> }
+
+          @if (limits.info()?.demo && tip(e); as t) {
+            <p class="tip" data-testid="demo-tip"><mat-icon>science</mat-icon><span>Next in the demo: {{ t }} Then come back with your own login.</span></p>
           }
 
           @if (e.documentsRequired > 0 || e.status === 'SIGNED' || e.status === 'AWAITING_DOCS') {
@@ -118,6 +161,9 @@ interface Booking {
                       @case ('RECEIVED') { <span class="muted">Waiting for review</span> }
                       @default {
                         <button mat-stroked-button (click)="pick(e, d, picker)" data-testid="portal-upload"><mat-icon>upload</mat-icon>Upload</button>
+                        @if (limits.info()?.demo) {
+                          <button mat-button (click)="uploadSample(d)" data-testid="portal-sample">Use a sample file</button>
+                        }
                       }
                     }
                   </div>
@@ -168,8 +214,6 @@ interface Booking {
                                 emptyHint="Ask us anything about this return." (send)="sendMessage(e, $event)" />
           </mat-expansion-panel>
         </mat-card>
-      } @empty {
-        @if (profile()) { <p class="muted">You have no returns with us yet.</p> }
       }
 
       @if (invoices().length) {
@@ -189,10 +233,12 @@ interface Booking {
               <div class="line"><span>{{ l.description }}</span><span>{{ l.amount | currency }}</span></div>
             }
             <div class="line total"><span>Total</span><span>{{ i.total | currency }}</span></div>
-            @if (i.amountPaid > 0) { <div class="line muted"><span>Paid so far</span><span>{{ i.amountPaid | currency }}</span></div> }
+            @if (i.status === 'PAID') {
+              <div class="line muted" data-testid="receipt"><span>Paid {{ i.paidOn | date: 'MMMM d, y' }} · {{ i.paidWith }}</span><span>{{ i.amountPaid | currency }}</span></div>
+            } @else if (i.amountPaid > 0) { <div class="line muted"><span>Paid so far</span><span>{{ i.amountPaid | currency }}</span></div> }
+            @if (i.status === 'ISSUED' && !paidAbove(i)) { <app-pay-box [invoice]="i" (paid)="load()" /> }
           </mat-card>
         }
-        <p class="muted small">Pay at the office by card, cash or check, or call us. Online payment is not available.</p>
       }
     </div>
   `,
@@ -223,6 +269,14 @@ interface Booking {
             background: var(--mat-sys-primary-container); }
     .sign p { flex-basis: 100%; margin: 0; }
     .sign mat-form-field { flex: 1; min-width: 220px; }
+    .letter { flex-basis: 100%; padding: 12px 16px; border-radius: 8px; background: var(--mat-sys-surface); color: var(--mat-sys-on-surface); line-height: 1.5; }
+    .letter p { margin: 8px 0 0; }
+    .result { flex-basis: 100%; }
+    .amount { font: var(--mat-sys-headline-large); color: #1b5e20; }
+    .amount.owed { color: inherit; }
+    .tip { display: flex; gap: 8px; margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; font-size: 13px; background: #fff3cd; color: #5c4400; }
+    .tip mat-icon { flex: none; font-size: 18px; width: 18px; height: 18px; }
+    app-pay-box { display: block; margin: 12px 0; }
     .docs { margin-top: 12px; box-shadow: none; border: 1px solid var(--mat-sys-outline-variant); }
     .doc { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--mat-sys-outline-variant); }
     .body { flex: 1; }
@@ -233,6 +287,12 @@ interface Booking {
     .right { width: 170px; text-align: right; font-size: 13px; }
     .ok { color: #2e7d32; }
     @media (max-width: 599px) {
+      .stepper { margin-bottom: 36px; }
+      .stepper li { min-width: 0; }
+      .label { display: none; }
+      .current .label { display: block; position: absolute; top: 30px; white-space: nowrap; }
+      .stepper li:first-child .label { left: 0; }
+      .stepper li:last-child .label { right: 0; }
       .doc { flex-wrap: wrap; row-gap: 4px; }
       .body { flex-basis: calc(100% - 36px); }
       .right { width: auto; flex-basis: 100%; padding-left: 36px; text-align: left; }
@@ -260,7 +320,8 @@ export class PortalHome {
   /** Upload limit from the server (smaller on the public demo). */
   protected readonly limits = inject(DemoInfoService);
 
-  protected readonly stages = STAGES;
+  protected readonly stages = stagesFor;
+  protected readonly isAdvisory = isAdvisory;
   protected readonly typeLabels = DOCUMENT_TYPE_LABELS;
   protected readonly profile = signal<PortalProfile | null>(null);
   protected readonly engagements = signal<PortalEngagement[]>([]);
@@ -276,18 +337,29 @@ export class PortalHome {
   protected signature: Record<number, string> = {};
   private target: { engagement: PortalEngagement; document: PortalDocument } | null = null;
 
-  protected readonly stage = (e: PortalEngagement) => stageIndex(e.status);
-  protected readonly action = actionFor;
-  protected readonly headline = headline;
+  private readonly estimateApi = inject(EstimateApi);
+  protected readonly estimates = signal<PortalEstimate[]>([]);
+  /** ?service=1040: picked on the public price list before signing up. */
+  readonly service = input<string>();
+
+  protected readonly invoiceOf = (e: PortalEngagement) => this.invoices().find((i) => i.engagementId === e.id);
+  protected readonly stage = (e: PortalEngagement) => stageIndex(e, this.invoiceOf(e));
+  protected readonly action = (e: PortalEngagement) => actionFor(e, this.invoiceOf(e));
+  protected readonly headline = (e: PortalEngagement) => headline(e, this.invoiceOf(e));
+  protected readonly tip = (e: PortalEngagement) => demoTip(e, this.invoiceOf(e));
+  protected readonly ordered = computed(() => waitingForClientFirst(this.engagements(), this.action));
+  protected readonly resultLabel = resultLabel;
+  protected readonly abs = Math.abs;
 
   constructor() {
     this.load();
   }
 
-  private load(): void {
+  protected load(): void {
     forkJoin({ me: this.api.me(), engagements: this.api.engagements(), invoices: this.api.invoices(),
-      appointments: this.api.appointments() }).subscribe({
-      next: ({ me, engagements, invoices, appointments }) => {
+      appointments: this.api.appointments(), estimates: this.estimateApi.mine() }).subscribe({
+      next: ({ me, engagements, invoices, appointments, estimates }) => {
+        this.estimates.set(estimates);
         this.appointments.set(appointments);
         this.profile.set(me);
         this.engagements.set(engagements);
@@ -367,9 +439,25 @@ export class PortalHome {
 
   protected sign(e: PortalEngagement): void {
     this.api.sign(e.id, this.signature[e.id]).subscribe({
-      next: () => { this.notify.ok('Thank you, your engagement letter is signed'); this.load(); },
+      next: () => { this.signature[e.id] = ''; this.notify.ok('Thank you, your engagement letter is signed'); this.load(); },
       error: (err) => this.notify.error(err),
     });
+  }
+
+  protected signReturn(e: PortalEngagement): void {
+    this.api.signReturn(e.id, this.signature[e.id]).subscribe({
+      next: () => { this.signature[e.id] = ''; this.notify.ok('Thank you, your return is signed. We will file it now'); this.load(); },
+      error: (err) => this.notify.error(err),
+    });
+  }
+
+  /** The pay box is already in the return's own card when paying is the client's next step. */
+  protected paidAbove(i: PortalInvoice): boolean {
+    return this.engagements().some((e) => e.id === i.engagementId && this.action(e) === 'pay');
+  }
+
+  protected uploadSample(document: PortalDocument): void {
+    this.send(document, samplePdf(DOCUMENT_TYPE_LABELS[document.documentType]));
   }
 
   protected pick(engagement: PortalEngagement, document: PortalDocument, picker: HTMLInputElement): void {
@@ -386,7 +474,11 @@ export class PortalHome {
       this.notify.error({ error: { detail: `Files can be at most ${this.limits.maxUploadMb()} MB` } });
       return;
     }
-    this.api.upload(target.document.id, file).subscribe({
+    this.send(target.document, file);
+  }
+
+  private send(document: PortalDocument, file: File): void {
+    this.api.upload(document.id, file).subscribe({
       next: () => { this.notify.ok('Uploaded, thank you'); this.load(); },
       error: (err) => this.notify.error(err),
     });

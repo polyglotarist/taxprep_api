@@ -1,5 +1,9 @@
 package com.taxprep.api.service.impl;
 
+import com.taxprep.api.enums.PaymentMethod;
+import com.taxprep.api.enums.TestCard;
+import com.taxprep.api.service.PaymentGateway;
+import java.util.Optional;
 import com.taxprep.api.dto.request.AddInvoiceLineRequest;
 import com.taxprep.api.dto.request.CreateInvoiceRequest;
 import com.taxprep.api.dto.request.RecordPaymentRequest;
@@ -39,6 +43,8 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final InvoiceRepository invoiceRepository;
     private final EngagementRepository engagementRepository;
     private final InvoiceMapper mapper;
+    /** Empty when online payment is off (production, until a real provider is added). */
+    private final Optional<PaymentGateway> paymentGateway;
     private final Clock clock;
 
     @Override
@@ -52,11 +58,15 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (invoiceRepository.existsLiveForEngagement(engagement.getId())) {
             throw new BusinessRuleException("Engagement " + engagement.getId() + " already has an invoice");
         }
+        Invoice saved = draft(engagement, request.notes());
+        return toResponse(saved);
+    }
 
+    private Invoice draft(Engagement engagement, String notes) {
         Invoice invoice = new Invoice();
         invoice.setEngagement(engagement);
         invoice.setStatus(InvoiceStatus.DRAFT);
-        invoice.setNotes(request.notes());
+        invoice.setNotes(notes);
         invoice.setInvoiceNumber("INV-%d-%05d".formatted(today().getYear(), invoiceRepository.nextInvoiceSequence()));
 
         InvoiceLine fee = new InvoiceLine();
@@ -68,7 +78,7 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         Invoice saved = invoiceRepository.save(invoice);
         log.info("Invoice {} created for engagement {}", saved.getInvoiceNumber(), engagement.getId());
-        return toResponse(saved);
+        return saved;
     }
 
     @Override
@@ -123,17 +133,49 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (invoice.total().signum() <= 0) {
             throw new BusinessRuleException("An invoice must total more than zero to be issued");
         }
+        markIssued(invoice);
+        return toResponse(invoice);
+    }
+
+    private void markIssued(Invoice invoice) {
         invoice.setStatus(InvoiceStatus.ISSUED);
         invoice.setIssuedOn(today());
         invoice.setDueOn(today().plusDays(PAYMENT_TERMS_DAYS));
         log.info("Invoice {} issued for {}", invoice.getInvoiceNumber(), invoice.total());
-        return toResponse(invoice);
+    }
+
+    @Override
+    @Transactional
+    public void issueForFiledWork(Engagement engagement) {
+        Optional<Invoice> existing = invoiceRepository.findFirstByEngagementIdAndStatusNot(engagement.getId(),
+            InvoiceStatus.VOID);
+        if (existing.isEmpty() && engagement.getQuotedFee().signum() <= 0) {
+            return;   // free work gets no bill
+        }
+        Invoice invoice = existing.orElseGet(() -> draft(engagement, null));
+        if (invoice.getStatus() == InvoiceStatus.DRAFT && invoice.total().signum() > 0) {
+            markIssued(invoice);
+        }
+    }
+
+    @Override
+    @Transactional
+    public InvoiceResponse payOnline(Long invoiceId, TestCard card, String loginEmail) {
+        PaymentGateway gateway = paymentGateway
+            .orElseThrow(() -> new BusinessRuleException("Online payment is not available; please pay at the office"));
+        Invoice invoice = findForPayment(invoiceId);
+        if (invoice.getStatus() != InvoiceStatus.ISSUED) {
+            throw new BusinessRuleException("There is nothing to pay on invoice " + invoice.getInvoiceNumber());
+        }
+        String reference = gateway.charge(invoice.balance(), card);
+        return addPayment(invoice, new RecordPaymentRequest(invoice.balance(), PaymentMethod.CARD, reference, null),
+            loginEmail);
     }
 
     @Override
     @Transactional
     public InvoiceResponse recordPayment(Long invoiceId, RecordPaymentRequest request, String actor) {
-        Invoice invoice = find(invoiceId);
+        Invoice invoice = findForPayment(invoiceId);
         if (invoice.getStatus() != InvoiceStatus.ISSUED) {
             throw new BusinessRuleException("Payments can only be recorded on ISSUED invoices; this one is "
                 + invoice.getStatus());
@@ -142,6 +184,10 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw new BusinessRuleException("Payment of " + request.amount() + " is more than the balance of "
                 + invoice.balance());
         }
+        return addPayment(invoice, request, actor);
+    }
+
+    private InvoiceResponse addPayment(Invoice invoice, RecordPaymentRequest request, String actor) {
         Payment payment = new Payment();
         payment.setAmount(request.amount());
         payment.setMethod(request.method());
@@ -180,6 +226,10 @@ public class InvoiceServiceImpl implements InvoiceService {
                 + "; only DRAFT invoices can be changed");
         }
         return invoice;
+    }
+
+    private Invoice findForPayment(Long id) {
+        return invoiceRepository.findForPayment(id).orElseThrow(() -> new ResourceNotFoundException("Invoice", id));
     }
 
     private Invoice find(Long id) {

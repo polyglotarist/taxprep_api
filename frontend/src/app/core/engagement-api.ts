@@ -48,6 +48,15 @@ export class EngagementApi {
     return this.http.patch<Engagement>(`${BASE}/${id}/status`, { status, note });
   }
 
+  /** Positive = refund, negative = tax owed. */
+  setResult(id: number, amount: number): Observable<Engagement> {
+    return this.http.patch<Engagement>(`${BASE}/${id}/result`, { amount });
+  }
+
+  paperSignature(id: number): Observable<Engagement> {
+    return this.http.post<Engagement>(`${BASE}/${id}/paper-signature`, {});
+  }
+
   assignPreparer(id: number, preparerId: number): Observable<Engagement> {
     return this.http.patch<Engagement>(`${BASE}/${id}/preparer`, { preparerId });
   }

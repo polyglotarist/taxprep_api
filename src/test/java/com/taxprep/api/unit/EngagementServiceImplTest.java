@@ -23,6 +23,7 @@ import com.taxprep.api.repository.ReviewRoundRepository;
 import com.taxprep.api.repository.TaxServiceRepository;
 import com.taxprep.api.service.DocumentService;
 import com.taxprep.api.service.DueDateCalculator;
+import com.taxprep.api.service.InvoiceService;
 import com.taxprep.api.service.impl.EngagementServiceImpl;
 import com.taxprep.api.service.impl.StaffServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,6 +68,7 @@ class EngagementServiceImplTest {
     @Mock EngagementDocumentRepository documentRepository;
     @Mock DocumentService documentService;
     @Mock ReviewRoundRepository reviewRoundRepository;
+    @Mock InvoiceService invoiceService;
 
     EngagementServiceImpl service;
 
@@ -79,7 +81,7 @@ class EngagementServiceImplTest {
         service = new EngagementServiceImpl(engagementRepository, historyRepository, clientRepository,
             serviceRepository, userRepository, documentRepository, documentService, new DueDateCalculator(),
             new StaffServiceImpl(userRepository, engagementRepository, null, Clock.fixed(NOW, ZoneOffset.UTC)),
-            reviewRoundRepository, Mappers.getMapper(EngagementMapper.class),
+            reviewRoundRepository, invoiceService, Mappers.getMapper(EngagementMapper.class),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
         maria = new Client();
@@ -206,10 +208,91 @@ class EngagementServiceImplTest {
     }
 
     @Test
-    void changeStatus_toFiled_setsFiledAt() {
-        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.READY_TO_FILE)));
+    void changeStatus_toFiled_setsFiledAtAndSendsTheBill() {
+        Engagement signed = engagement(EngagementStatus.READY_TO_FILE);
+        signed.setReturnSignedAt(NOW);
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(signed));
 
         assertThat(service.changeStatus(10L, EngagementStatus.FILED, null, "p").filedAt()).isEqualTo(NOW);
+        verify(invoiceService).issueForFiledWork(signed);
+    }
+
+    @Test
+    void filingBeforeTheClientSigned_throws409() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.READY_TO_FILE)));
+
+        assertThatThrownBy(() -> service.changeStatus(10L, EngagementStatus.FILED, null, "p"))
+            .isInstanceOf(BusinessRuleException.class)
+            .hasMessageContaining("client has to sign");
+        verify(invoiceService, never()).issueForFiledWork(any());
+    }
+
+    @Test
+    void signReturn_onlyOnceAndOnlyWhenReadyToFile() {
+        Engagement ready = engagement(EngagementStatus.READY_TO_FILE);
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(ready));
+
+        EngagementResponse r = service.signReturn(10L, "Return signed electronically by Maria Lopez", "maria@example.com");
+
+        assertThat(r.returnSignedAt()).isEqualTo(NOW);
+        assertThat(r.returnSignedBy()).isEqualTo("maria@example.com");
+        assertThatThrownBy(() -> service.signReturn(10L, "again", "m")).hasMessageContaining("already signed");
+
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.IN_REVIEW)));
+        assertThatThrownBy(() -> service.signReturn(10L, "early", "m")).hasMessageContaining("no finished return");
+    }
+
+    @Test
+    void goingBackToPreparation_dropsTheSignature() {
+        Engagement signed = engagement(EngagementStatus.READY_TO_FILE);
+        signed.setPreparer(preparer);
+        signed.setReturnSignedAt(NOW);
+        signed.setReturnSignedBy("maria@example.com");
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(signed));
+
+        EngagementResponse r = service.changeStatus(10L, EngagementStatus.IN_PREP, "Client found a missing 1099", "p");
+
+        assertThat(r.returnSignedAt()).isNull();
+        assertThat(r.returnSignedBy()).isNull();
+    }
+
+    @Test
+    void setResult_onlyInPreparationAndOnlyForReturns() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.IN_PREP)));
+        assertThat(service.setResult(10L, new BigDecimal("-120.50")).resultAmount()).isEqualByComparingTo("-120.50");
+
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.READY_TO_FILE)));
+        assertThatThrownBy(() -> service.setResult(10L, BigDecimal.TEN)).hasMessageContaining("in preparation");
+
+        Engagement extension = engagement(EngagementStatus.IN_PREP);
+        extension.setService(service("4868", "IND", 5));
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(extension));
+        assertThatThrownBy(() -> service.setResult(10L, BigDecimal.TEN)).hasMessageContaining("no refund or tax owed");
+    }
+
+    @Test
+    void reviewWithoutAResult_throws409() {
+        when(engagementRepository.findById(10L)).thenReturn(Optional.of(engagement(EngagementStatus.IN_PREP)));
+
+        assertThatThrownBy(() -> service.changeStatus(10L, EngagementStatus.IN_REVIEW, null, "p"))
+            .hasMessageContaining("Enter the result");
+    }
+
+    @Test
+    void openFromEstimate_usesTheAgreedFeeAndSendsTheLetter() {
+        clientAndServiceExist();
+        when(engagementRepository.save(any(Engagement.class))).thenAnswer(inv -> {
+            Engagement e = inv.getArgument(0);
+            e.setId(10L);
+            return e;
+        });
+
+        EngagementResponse r = service.openFromEstimate(new CreateEngagementRequest(1L, 1L, (short) 2025, null, null),
+            new BigDecimal("370.00"), "maria@example.com");
+
+        assertThat(r.quotedFee()).isEqualByComparingTo("370.00");
+        assertThat(r.status()).isEqualTo(EngagementStatus.LETTER_SENT);
+        verify(documentService).createChecklist(any());
     }
 
     @Test
@@ -374,6 +457,7 @@ class EngagementServiceImplTest {
     void submittingForReview_opensTheNextRound() {
         Engagement e = engagement(EngagementStatus.IN_PREP);
         e.setPreparer(preparer);
+        e.setResultAmount(new BigDecimal("1840.00"));
         when(engagementRepository.findById(10L)).thenReturn(Optional.of(e));
         when(reviewRoundRepository.countByEngagementId(10L)).thenReturn(1);
 

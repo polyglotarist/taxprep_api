@@ -1,5 +1,10 @@
 package com.taxprep.api.config;
 
+import com.taxprep.api.dto.request.QuoteEstimateRequest;
+import com.taxprep.api.dto.request.RequestEstimateRequest;
+import com.taxprep.api.service.EstimateService;
+import org.springframework.data.domain.Pageable;
+import java.util.Map;
 import com.taxprep.api.dto.request.AddInvoiceLineRequest;
 import com.taxprep.api.dto.request.ClientRequest;
 import com.taxprep.api.dto.request.CreateEngagementRequest;
@@ -59,6 +64,9 @@ import java.util.List;
 public class DemoDataSeeder implements CommandLineRunner {
 
     private static final String SEED = "demo-seed";
+    /** What each made-up return says: refund, or tax owed when negative. */
+    private static final Map<String, String> RESULTS = Map.of("1040", "1840.00", "1040-X", "1215.00", "STATE", "0.00",
+        "1065", "0.00", "1120-S", "0.00");
     private static final byte[] SAMPLE_PDF = """
         %PDF-1.4
         % TaxPrep demo document. Not a real tax form.
@@ -71,6 +79,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final ClientService clientService;
     private final EngagementService engagementService;
     private final InvoiceService invoiceService;
+    private final EstimateService estimateService;
     private final ReviewService reviewService;
     private final MessageService messageService;
     private final AppointmentService appointmentService;
@@ -114,6 +123,21 @@ public class DemoDataSeeder implements CommandLineRunner {
         engagement(hughes, "AUDIT", last, jordan, EngagementStatus.AWAITING_DOCS, false);
         engagement(maria, "PLAN", current, sam, EngagementStatus.LETTER_SENT, false);
 
+        // The start of the journey: a new client waiting for a price, and one who has a price to answer
+        long nina = individual("Nina", "Brooks", "nina.brooks@example.com", FilingStatus.SINGLE, "8214", "Bonita Springs");
+        estimateService.request(clientRepository.findById(nina).orElseThrow(), new RequestEstimateRequest(
+            serviceRepository.findByCode("1040").orElseThrow().getId(), last,
+            "W-2 job, Rental property\n\nI rented out my condo for the first time and have not filed for last year yet."));
+        var bookkeeping = estimateService.request(clientRepository.findById(maria).orElseThrow(), new RequestEstimateRequest(
+            serviceRepository.findByCode("BOOK").orElseThrow().getId(), current, "My husband is starting a small catering business."));
+        estimateService.quote(bookkeeping.id(), new QuoteEstimateRequest(new BigDecimal("280.00"), sam,
+            "Returning-client price, per month. Includes a quarterly check-in with Sam."), "front_desk@taxprep.test");
+
+        // The end of the journey: reviewed, and waiting for Maria to look at the result and sign
+        long mariaAmended = engagement(maria, "1040-X", last, sam, EngagementStatus.READY_TO_FILE, false);
+        messageService.staffSend(mariaAmended, "Good news, Maria: with the late 1099 and the education credit your "
+            + "amended return comes out in your favor. Please check the result and sign so we can file it.", "preparer@taxprep.test");
+
         // Last season, finished
         long bakeryReturn = engagement(bakery, "1120-S", last, jordan, EngagementStatus.FILED, true);
         long hughesReturn = engagement(hughes, "1040", last, sam, EngagementStatus.ACCEPTED, false);
@@ -135,7 +159,7 @@ public class DemoDataSeeder implements CommandLineRunner {
             + "(front and back) before we can start.", "preparer@taxprep.test");
         messageService.clientSend(mariaReturn, "Thanks Sam! I'll upload it tonight. Do you also need the 1098 from "
             + "our new mortgage?", "client@taxprep.test", "Maria Lopez");
-        long patelReturn = engagementRepository.search(null, patel, null, null, org.springframework.data.domain.Pageable.unpaged())
+        long patelReturn = engagementRepository.search(null, patel, null, null, Pageable.unpaged())
             .getContent().getFirst().getId();
         messageService.clientSend(patelReturn, "Our books for December won't be closed until mid-February. "
             + "Should we file an extension?", "office@pateldental.example", "Patel Dental PLLC");
@@ -160,8 +184,8 @@ public class DemoDataSeeder implements CommandLineRunner {
     }
 
     private long issued(long engagementId, BigDecimal paid) {
-        long id = invoiceService.create(new CreateInvoiceRequest(engagementId, null)).id();
-        invoiceService.issue(id);
+        // Filing the return already issued its invoice
+        long id = invoiceService.search(null, null, engagementId, Pageable.unpaged()).getContent().getFirst().id();
         if (paid != null) {
             invoiceService.recordPayment(id, new RecordPaymentRequest(paid, PaymentMethod.CHECK, "1043", null), SEED);
         }
@@ -209,6 +233,12 @@ public class DemoDataSeeder implements CommandLineRunner {
             if (next == EngagementStatus.IN_PREP) {
                 collectAll(id);
             }
+            if (next == EngagementStatus.IN_REVIEW && needsSignature(id)) {
+                engagementService.setResult(id, new BigDecimal(RESULTS.getOrDefault(serviceCode, "640.00")));
+            }
+            if (next == EngagementStatus.FILED && needsSignature(id)) {
+                engagementService.signReturn(id, "Return signed by the client on paper", SEED);
+            }
             if (next == EngagementStatus.READY_TO_FILE) {
                 reviewService.approve(id, "Looks good", "reviewer@taxprep.test");
             } else {
@@ -219,6 +249,10 @@ public class DemoDataSeeder implements CommandLineRunner {
             }
         }
         return id;
+    }
+
+    private boolean needsSignature(long engagementId) {
+        return engagementRepository.findById(engagementId).orElseThrow().getService().needsReturnSignature();
     }
 
     /**

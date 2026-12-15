@@ -39,7 +39,58 @@ export interface Engagement {
   /** For a return: its extension engagement, if any (only on the single-engagement response). */
   extensionEngagementId: number | null;
   extensionLabel: string | null;
+  /** What the return says: positive = refund, negative = tax owed; null until entered. */
+  resultAmount: number | null;
+  needsReturnSignature: boolean;
+  returnSignedAt: string | null;
+  returnSignedBy: string | null;
 }
+
+export type EstimateStatus = 'NEW' | 'QUOTED' | 'ACCEPTED' | 'DECLINED' | 'CLOSED';
+
+/** A client's request for a price, as the front desk sees it. */
+export interface Estimate {
+  id: number;
+  clientId: number;
+  clientName: string;
+  clientEmail: string;
+  clientPhone: string | null;
+  serviceId: number;
+  serviceCode: string;
+  serviceName: string;
+  baseFee: number;
+  taxYear: number;
+  details: string | null;
+  status: EstimateStatus;
+  quotedFee: number | null;
+  reply: string | null;
+  preparerId: number | null;
+  preparerName: string | null;
+  validUntil: string | null;
+  expired: boolean;
+  requestedAt: string;
+  engagementId: number | null;
+}
+
+export interface PortalEstimate {
+  id: number;
+  serviceCode: string;
+  serviceName: string;
+  startingFee: number;
+  taxYear: number;
+  details: string | null;
+  status: EstimateStatus;
+  quotedFee: number | null;
+  reply: string | null;
+  preparerName: string | null;
+  validUntil: string | null;
+  expired: boolean;
+  requestedAt: string;
+  engagementId: number | null;
+}
+
+/** Pretend cards for test payments; the server knows no others. */
+export type TestCard = 'VISA_4242' | 'VISA_0002';
 
 /** Extension services and the returns each can extend (mirrors the server rule). */
 export const EXTENSION_FOR: Record<string, string[]> = {
@@ -225,6 +276,10 @@ export interface PortalEngagement {
   documentsDone: number;
   documentsNeededFromYou: number;
   unreadMessages: number;
+  /** The finished return, once reviewed: positive = refund, negative = tax owed. */
+  resultAmount: number | null;
+  returnNeedsSignature: boolean;
+  returnSignedAt: string | null;
 }
 
 export interface PortalDocument {
@@ -241,6 +296,7 @@ export interface PortalDocument {
 
 export interface PortalInvoice {
   id: number;
+  engagementId: number;
   invoiceNumber: string;
   serviceCode: string;
   taxYear: number;
@@ -252,6 +308,8 @@ export interface PortalInvoice {
   total: number;
   amountPaid: number;
   balance: number;
+  paidOn: string | null;
+  paidWith: string | null;
 }
 
 export interface ReviewRound {

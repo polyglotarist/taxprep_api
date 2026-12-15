@@ -15,5 +15,7 @@ spring:
 
 app:
   demo-data: ${APP_DEMO_DATA:true}   # made-up clients and engagements on first start
+  payments:
+    test-mode: true   # clients "pay" with built-in test cards; no money moves
   jwt:
     secret: ${APP_JWT_SECRET:dGVzdC1zZWNyZXQtZm9yLWxvY2FsLWFuZC1jaS0zMmI=}

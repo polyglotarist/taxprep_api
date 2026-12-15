@@ -2,13 +2,23 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
-import { Role } from './models';
+import { ClientType, Role } from './models';
 
 export interface CurrentUser {
   email: string;
   roles: Role[];
   /** Seconds since the epoch. */
   expiresAt: number;
+}
+
+export interface SignUpAccount {
+  clientType: ClientType;
+  firstName: string;
+  lastName: string;
+  businessName: string | null;
+  email: string;
+  phone: string | null;
+  password: string;
 }
 
 interface LoginResponse {
@@ -50,11 +60,18 @@ export class AuthService {
 
   login(email: string, password: string): Observable<LoginResponse> {
     return this.http.post<LoginResponse>('/api/v1/auth/login', { email, password }).pipe(
-      tap((res) => {
-        sessionStorage.setItem(STORAGE_KEY, res.accessToken);
-        this.token.set(res.accessToken);
-      }),
+      tap((res) => this.store(res)),
     );
+  }
+
+  /** Creates a client account and signs in with it. */
+  signUp(account: SignUpAccount): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>('/api/v1/auth/sign-up', account).pipe(tap((res) => this.store(res)));
+  }
+
+  private store(res: LoginResponse): void {
+    sessionStorage.setItem(STORAGE_KEY, res.accessToken);
+    this.token.set(res.accessToken);
   }
 
   logout(redirect = true): void {

@@ -20,6 +20,8 @@ import com.taxprep.api.mapper.InvoiceMapper;
 import com.taxprep.api.repository.EngagementRepository;
 import com.taxprep.api.repository.InvoiceRepository;
 import com.taxprep.api.service.impl.InvoiceServiceImpl;
+import com.taxprep.api.service.impl.TestPaymentGateway;
+import com.taxprep.api.enums.TestCard;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,6 +43,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -59,7 +62,7 @@ class InvoiceServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new InvoiceServiceImpl(invoiceRepository, engagementRepository, new InvoiceMapper(),
-            Clock.fixed(Instant.parse("2026-02-10T15:00:00Z"), ZoneOffset.UTC));
+            Optional.of(new TestPaymentGateway()), Clock.fixed(Instant.parse("2026-02-10T15:00:00Z"), ZoneOffset.UTC));
 
         Client maria = new Client();
         maria.setId(1L);
@@ -108,7 +111,8 @@ class InvoiceServiceImplTest {
     }
 
     private void stored(Invoice invoice) {
-        when(invoiceRepository.findById(5L)).thenReturn(Optional.of(invoice));
+        lenient().when(invoiceRepository.findById(5L)).thenReturn(Optional.of(invoice));
+        lenient().when(invoiceRepository.findForPayment(5L)).thenReturn(Optional.of(invoice));   // payments lock the row
     }
 
     private void saveReturnsArgument() {
@@ -335,5 +339,85 @@ class InvoiceServiceImplTest {
 
         assertThat(service.search(InvoiceStatus.DRAFT, 1L, null, PageRequest.of(0, 20)))
             .extracting(InvoiceResponse::invoiceNumber).containsExactly("INV-2026-00001");
+    }
+
+    @Test
+    void payOnline_paysTheWholeBalance() {
+        stored(invoice(InvoiceStatus.ISSUED));
+        saveReturnsArgument();
+
+        InvoiceResponse paid = service.payOnline(5L, TestCard.VISA_4242, "maria@example.com");
+
+        assertThat(paid.status()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(paid.balance()).isEqualByComparingTo("0");
+        assertThat(paid.payments()).singleElement().satisfies(p -> {
+            assertThat(p.amount()).isEqualByComparingTo("275.00");
+            assertThat(p.reference()).isEqualTo("4242");
+            assertThat(p.recordedBy()).isEqualTo("maria@example.com");
+        });
+    }
+
+    @Test
+    void payOnline_declinedCard_recordsNothing() {
+        Invoice invoice = invoice(InvoiceStatus.ISSUED);
+        stored(invoice);
+
+        assertThatThrownBy(() -> service.payOnline(5L, TestCard.VISA_0002, "maria@example.com"))
+            .isInstanceOf(BusinessRuleException.class).hasMessageContaining("declined");
+        assertThat(invoice.getPayments()).isEmpty();
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.ISSUED);
+    }
+
+    @Test
+    void payOnline_twice_throws409() {
+        stored(invoice(InvoiceStatus.PAID));
+
+        assertThatThrownBy(() -> service.payOnline(5L, TestCard.VISA_4242, "maria@example.com"))
+            .hasMessageContaining("nothing to pay");
+    }
+
+    @Test
+    void payOnline_withoutAGateway_isNotAvailable() {
+        InvoiceServiceImpl production = new InvoiceServiceImpl(invoiceRepository, engagementRepository,
+            new InvoiceMapper(), Optional.empty(), Clock.systemUTC());
+
+        assertThatThrownBy(() -> production.payOnline(5L, TestCard.VISA_4242, "maria@example.com"))
+            .hasMessageContaining("not available");
+    }
+
+    @Test
+    void filedWork_getsANewIssuedInvoice() {
+        when(invoiceRepository.save(any(Invoice.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.issueForFiledWork(engagement);
+
+        org.mockito.ArgumentCaptor<Invoice> saved = org.mockito.ArgumentCaptor.forClass(Invoice.class);
+        verify(invoiceRepository).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(InvoiceStatus.ISSUED);
+        assertThat(saved.getValue().total()).isEqualByComparingTo("275.00");
+        assertThat(saved.getValue().getDueOn()).isEqualTo(TODAY.plusDays(30));
+    }
+
+    @Test
+    void filedWork_issuesTheDraftAndLeavesAPaidInvoiceAlone() {
+        Invoice draft = invoice(InvoiceStatus.DRAFT, "95.00");
+        when(invoiceRepository.findFirstByEngagementIdAndStatusNot(10L, InvoiceStatus.VOID)).thenReturn(Optional.of(draft));
+        service.issueForFiledWork(engagement);
+        assertThat(draft.getStatus()).isEqualTo(InvoiceStatus.ISSUED);
+
+        Invoice paid = invoice(InvoiceStatus.PAID);
+        when(invoiceRepository.findFirstByEngagementIdAndStatusNot(10L, InvoiceStatus.VOID)).thenReturn(Optional.of(paid));
+        service.issueForFiledWork(engagement);
+        assertThat(paid.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        verify(invoiceRepository, never()).save(any());
+    }
+
+    @Test
+    void freeWork_getsNoInvoice() {
+        engagement.setQuotedFee(BigDecimal.ZERO);
+
+        service.issueForFiledWork(engagement);
+
+        verify(invoiceRepository, never()).save(any());
     }
 }

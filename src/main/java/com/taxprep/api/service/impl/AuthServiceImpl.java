@@ -25,7 +25,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public LoginResponse login(LoginRequest request) {
-        AppUser user = userRepository.findByEmail(request.email())
+        AppUser user = userRepository.findByEmail(request.email().trim().toLowerCase())
                 .filter(AppUser::isEnabled)
                 .filter(u -> passwordEncoder.matches(request.password(), u.getPasswordHash()))
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));

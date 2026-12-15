@@ -1,5 +1,6 @@
 package com.taxprep.api.controller;
 
+import com.taxprep.api.dto.request.ReturnResultRequest;
 import com.taxprep.api.dto.request.AssignPreparerRequest;
 import com.taxprep.api.dto.request.ChangeEngagementStatusRequest;
 import com.taxprep.api.dto.request.CreateEngagementRequest;
@@ -68,6 +69,20 @@ public class EngagementController {
                                            @Valid @RequestBody ChangeEngagementStatusRequest request,
                                            @Parameter(hidden = true) Authentication auth) {
         return engagementService.changeStatus(id, request.status(), request.note(), auth.getName());
+    }
+
+    @PatchMapping("/{id}/result")
+    @PreAuthorize("hasAnyRole('ADMIN','PREPARER')")
+    @Operation(summary = "Enter what the return says: refund (positive) or tax owed (negative)")
+    public EngagementResponse setResult(@PathVariable Long id, @Valid @RequestBody ReturnResultRequest request) {
+        return engagementService.setResult(id, request.amount());
+    }
+
+    @PostMapping("/{id}/paper-signature")
+    @PreAuthorize("hasAnyRole('ADMIN','FRONT_DESK','PREPARER')")
+    @Operation(summary = "Record that the client signed the finished return on paper")
+    public EngagementResponse paperSignature(@PathVariable Long id, @Parameter(hidden = true) Authentication auth) {
+        return engagementService.signReturn(id, "Return signed by the client on paper", auth.getName());
     }
 
     @PatchMapping("/{id}/preparer")

@@ -36,4 +36,14 @@ public class TaxService extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "service_category_id")
     private ServiceCategory category;
+
+    /** Forms 4868 and 7004 only exist to extend another return. */
+    public boolean isExtension() {
+        return "4868".equals(code) || "7004".equals(code);
+    }
+
+    /** Tax returns are approved by the client before filing; advisory work and extensions have nothing to approve. */
+    public boolean needsReturnSignature() {
+        return !isExtension() && !"ADV".equals(category.getCode());
+    }
 }

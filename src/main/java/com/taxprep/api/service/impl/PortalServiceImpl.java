@@ -1,5 +1,10 @@
 package com.taxprep.api.service.impl;
 
+import com.taxprep.api.dto.request.RequestEstimateRequest;
+import com.taxprep.api.dto.response.portal.PortalEstimateResponse;
+import com.taxprep.api.enums.TestCard;
+import com.taxprep.api.repository.InvoiceRepository;
+import com.taxprep.api.service.EstimateService;
 import com.taxprep.api.dto.response.ChecklistResponse;
 import com.taxprep.api.dto.response.DocumentResponse;
 import com.taxprep.api.dto.response.InvoiceResponse;
@@ -60,6 +65,8 @@ public class PortalServiceImpl implements PortalService {
     private final MessageService messageService;
     private final AppointmentService appointmentService;
     private final AppointmentRepository appointmentRepository;
+    private final EstimateService estimateService;
+    private final InvoiceRepository invoiceRepository;
     private final ClientMapper clientMapper;
 
     @Override
@@ -87,15 +94,56 @@ public class PortalServiceImpl implements PortalService {
         if (engagement.getStatus() != EngagementStatus.LETTER_SENT) {
             throw new BusinessRuleException("There is no engagement letter waiting for your signature");
         }
-        String expected = normalise(me.getFirstName() + " " + me.getLastName());
-        if (!normalise(fullName).equals(expected)) {
-            throw new BusinessRuleException("Type your name exactly as it appears on your account: "
-                + me.getFirstName() + " " + me.getLastName());
-        }
+        requireOwnName(me, fullName);
         engagementService.changeStatus(engagementId, EngagementStatus.SIGNED,
             "Engagement letter signed electronically by " + me.getFirstName() + " " + me.getLastName(), loginEmail);
         log.info("Client {} signed the letter for engagement {}", me.getId(), engagementId);
         return toPortal(engagementRepository.findById(engagementId).orElseThrow());
+    }
+
+    @Override
+    @Transactional
+    public PortalEngagementResponse signReturn(String loginEmail, Long engagementId, String fullName) {
+        Client me = me0(loginEmail);
+        Engagement engagement = ownEngagement(me, engagementId);
+        requireOwnName(me, fullName);
+        engagementService.signReturn(engagementId,
+            "Return signed electronically by " + me.getFirstName() + " " + me.getLastName(), loginEmail);
+        return toPortal(engagement);
+    }
+
+    @Override
+    public List<PortalEstimateResponse> estimates(String loginEmail) {
+        return estimateService.forClient(me0(loginEmail));
+    }
+
+    @Override
+    @Transactional
+    public PortalEstimateResponse requestEstimate(String loginEmail, RequestEstimateRequest request) {
+        return estimateService.request(me0(loginEmail), request);
+    }
+
+    @Override
+    @Transactional
+    public PortalEstimateResponse acceptEstimate(String loginEmail, Long estimateId) {
+        return estimateService.accept(me0(loginEmail), estimateId, loginEmail);
+    }
+
+    @Override
+    @Transactional
+    public PortalEstimateResponse declineEstimate(String loginEmail, Long estimateId) {
+        return estimateService.decline(me0(loginEmail), estimateId);
+    }
+
+    @Override
+    @Transactional
+    public PortalInvoiceResponse pay(String loginEmail, Long invoiceId, TestCard card) {
+        Client me = me0(loginEmail);
+        // Checked without loading the invoice: payOnline must read it fresh, under a lock
+        if (!invoiceRepository.existsByIdAndEngagementClientId(invoiceId, me.getId())) {
+            throw new ResourceNotFoundException("Invoice", invoiceId);
+        }
+        return toPortal(invoiceService.payOnline(invoiceId, card, loginEmail));
     }
 
     @Override
@@ -204,11 +252,17 @@ public class PortalServiceImpl implements PortalService {
 
     private PortalEngagementResponse toPortal(Engagement e) {
         ChecklistResponse checklist = documentService.checklist(e.getId());
+        boolean reviewed = EnumSet.of(EngagementStatus.READY_TO_FILE, EngagementStatus.FILED, EngagementStatus.ACCEPTED)
+            .contains(e.getStatus());
         return new PortalEngagementResponse(e.getId(), e.getService().getCode(), e.getService().getName(), e.getTaxYear(),
             e.getStatus(), e.getDueDate(), e.isExtensionFiled(), e.getQuotedFee(),
             checklist.requiredCount(), checklist.requiredDone(),
             (int) checklist.items().stream().filter(d -> d.required() && d.status().acceptsUpload()).count(),
-            messageService.unreadForClient(e.getId()));
+            messageService.unreadForClient(e.getId()),
+            reviewed ? e.getResultAmount() : null,
+            e.getStatus() == EngagementStatus.READY_TO_FILE && e.getService().needsReturnSignature()
+                && e.getReturnSignedAt() == null,
+            e.getReturnSignedAt());
     }
 
     private static PortalDocumentResponse toPortal(DocumentResponse d) {
@@ -217,10 +271,30 @@ public class PortalServiceImpl implements PortalService {
     }
 
     private static PortalInvoiceResponse toPortal(InvoiceResponse i) {
-        return new PortalInvoiceResponse(i.id(), i.invoiceNumber(), i.serviceCode(), i.taxYear(), i.status(),
+        InvoiceResponse.PaymentLine last = i.payments().isEmpty() ? null : i.payments().getLast();
+        return new PortalInvoiceResponse(i.id(), i.engagementId(), i.invoiceNumber(), i.serviceCode(), i.taxYear(), i.status(),
             i.issuedOn(), i.dueOn(), i.overdue(),
             i.lines().stream().map(l -> new PortalInvoiceResponse.Line(l.description(), l.quantity(), l.amount())).toList(),
-            i.total(), i.amountPaid(), i.balance());
+            i.total(), i.amountPaid(), i.balance(),
+            last == null ? null : last.receivedOn(), last == null ? null : paidWith(last));
+    }
+
+    private static String paidWith(InvoiceResponse.PaymentLine p) {
+        String ref = p.reference();
+        return switch (p.method()) {
+            case CARD -> ref == null ? "Card" : "Card ending " + ref;
+            case CHECK -> ref == null ? "Check" : "Check " + ref;
+            case ACH -> "Bank transfer";
+            case CASH -> "Cash";
+        };
+    }
+
+    /** Typing their own name is the client's signature. */
+    private static void requireOwnName(Client me, String typed) {
+        String name = me.getFirstName() + " " + me.getLastName();
+        if (!normalise(typed).equals(normalise(name))) {
+            throw new BusinessRuleException("Type your name exactly as it appears on your account: " + name);
+        }
     }
 
     private static String normalise(String name) {

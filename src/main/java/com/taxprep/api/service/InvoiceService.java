@@ -1,5 +1,7 @@
 package com.taxprep.api.service;
 
+import com.taxprep.api.entity.Engagement;
+import com.taxprep.api.enums.TestCard;
 import com.taxprep.api.dto.request.AddInvoiceLineRequest;
 import com.taxprep.api.dto.request.CreateInvoiceRequest;
 import com.taxprep.api.dto.request.RecordPaymentRequest;
@@ -17,4 +19,8 @@ public interface InvoiceService {
     InvoiceResponse issue(Long invoiceId);
     InvoiceResponse recordPayment(Long invoiceId, RecordPaymentRequest request, String actor);
     InvoiceResponse voidInvoice(Long invoiceId);
+    /** Filing is when the client gets the bill: issues the draft invoice, or creates one from the agreed fee. */
+    void issueForFiledWork(Engagement engagement);
+    /** Pays the whole balance with a card, online. The caller has checked that the invoice is the client's own. */
+    InvoiceResponse payOnline(Long invoiceId, TestCard card, String loginEmail);
 }

@@ -10,6 +10,7 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { DemoInfoService, resetsIn } from '../core/demo-info';
+import { WaitingRequests } from '../core/estimate-api';
 import { UnreadMessages } from '../core/unread-messages';
 import { AuthService } from '../core/auth.service';
 import { Role } from '../core/models';
@@ -25,6 +26,7 @@ const STAFF: Role[] = ['ADMIN', 'PREPARER', 'REVIEWER', 'FRONT_DESK'];
 
 const NAV: NavItem[] = [
   { label: 'Engagement board', icon: 'view_kanban', link: '/board', roles: STAFF },
+  { label: 'New requests', icon: 'request_quote', link: '/requests', roles: ['ADMIN', 'FRONT_DESK'] },
   { label: 'Clients', icon: 'groups', link: '/clients', roles: STAFF },
   { label: 'Messages', icon: 'forum', link: '/messages', roles: STAFF },
   { label: 'Appointments', icon: 'event', link: '/appointments', roles: STAFF },
@@ -83,6 +85,7 @@ const NAV: NavItem[] = [
               <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
               <span matListItemTitle>{{ item.label }}
                 @if (item.link === '/messages' && unread()) { <span class="nav-badge" data-testid="unread-badge">{{ unread() }}</span> }
+                @if (item.link === '/requests' && waiting()) { <span class="nav-badge" data-testid="requests-badge">{{ waiting() }}</span> }
               </span>
             </a>
           }
@@ -124,13 +127,21 @@ export class Shell {
   private readonly unreadMessages = inject(UnreadMessages);
   /** Unread client messages: refreshed on every page change and whenever a thread is read or answered. */
   protected readonly unread = this.unreadMessages.count;
+  private readonly waitingRequests = inject(WaitingRequests);
+  protected readonly waiting = this.waitingRequests.count;
 
   constructor() {
     this.demo.load();
-    this.unreadMessages.refresh();
+    this.refresh();
     inject(Router).events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed())
-      .subscribe(() => this.unreadMessages.refresh());
+      .subscribe(() => this.refresh());
   }
+
+  private refresh(): void {
+    this.unreadMessages.refresh();
+    this.waitingRequests.refresh();
+  }
+
   protected readonly nav = computed(() => NAV.filter((item) => this.auth.hasAnyRole(...item.roles)));
   protected readonly roleLabel = computed(() =>
     (this.auth.user()?.roles ?? []).map((r) => r.replace('_', ' ').toLowerCase()).join(', '),
